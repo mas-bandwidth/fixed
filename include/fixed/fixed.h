@@ -67,7 +67,9 @@ typedef int64_t fixed_t;
 /// conversion is the boundary helper fixFromDouble (or fixFromFloat). How each compiler is held:
 ///
 /// - C++ (every compiler): the value is a template argument, which must be a constant
-///   expression. A const double is refused too; a constexpr one is accepted.
+///   expression. A constexpr double is accepted and a const one refused, except by plain MSVC,
+///   which takes a const double with a constant initializer as a constant expression (it is
+///   still folded at compile time, as the template argument).
 /// - C on gcc and clang (and clang-cl): a _Static_assert on __builtin_constant_p( x ). gcc and
 ///   clang may also accept a const-qualified object whose value they can fold (gcc at -O1 and
 ///   above only); a plain variable or a parameter is refused at every level.

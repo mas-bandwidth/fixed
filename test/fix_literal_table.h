@@ -17,8 +17,10 @@
 // - 65535.99999237060546875 is 2^16 - 2^-17: x * 2^16 is 2^32 - 0.5 exactly, a true half,
 //   rounded away from zero.
 // - The f rows go through float first: 16777217.0f is 2^24 as a float.
-// - +-140737488355327.0 is +-( 2^47 - 1 ), the largest whole numbers in range. INT64_MIN itself is
-//   reserved (FIX_MIN is -INT64_MAX), and plain MSVC calls folding to it a floating-point overflow.
+// - 140737488355327.0 is 2^47 - 1, the largest whole number in range. The negative rows stop at
+//   -( 2^46 - 1 ): plain MSVC reports C4056 (overflow in floating-point constant arithmetic) for
+//   FIX( -140737488355327.0 ) and for FIX( -140737488355328.0 ), though both fold exactly in
+//   IEEE double and the positive mirror is accepted. Under /WX that is a build error.
 
 FIX_TABLE_ROW( 0.0, 0LL )
 FIX_TABLE_ROW( -0.0, 0LL )
@@ -58,7 +60,8 @@ FIX_TABLE_ROW( -68719476736.0000152587890625, -4503599627370498LL )
 FIX_TABLE_ROW( 65535.99999237060546875, 4294967296LL )
 FIX_TABLE_ROW( -65535.99999237060546875, -4294967296LL )
 FIX_TABLE_ROW( 140737488355327.0, 9223372036854710272LL )
-FIX_TABLE_ROW( -140737488355327.0, -9223372036854710272LL )
+FIX_TABLE_ROW( 70368744177663.0, 4611686018427322368LL )
+FIX_TABLE_ROW( -70368744177663.0, -4611686018427322368LL )
 FIX_TABLE_ROW( 1e8f, 6553600000000LL )
 FIX_TABLE_ROW( 4e9f, 262144000000000LL )
 FIX_TABLE_ROW( 16777217.0f, 1099511627776LL )

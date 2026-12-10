@@ -17,10 +17,12 @@
 // - 65535.99999237060546875 is 2^16 - 2^-17: x * 2^16 is 2^32 - 0.5 exactly, a true half,
 //   rounded away from zero.
 // - The f rows go through float first: 16777217.0f is 2^24 as a float.
-// - 140737488355327.0 is 2^47 - 1, the largest whole number in range. The negative rows stop at
-//   -( 2^46 - 1 ): plain MSVC reports C4056 (overflow in floating-point constant arithmetic) for
-//   FIX( -140737488355327.0 ) and for FIX( -140737488355328.0 ), though both fold exactly in
-//   IEEE double and the positive mirror is accepted. Under /WX that is a build error.
+// - 140737488355327.0 is 2^47 - 1, the largest whole number in range, and 70368744177663.0 is
+//   2^46 - 1. They have no negative rows: plain MSVC reports C4056 (overflow in floating-point
+//   constant arithmetic) for FIX of -( 2^47 - 1 ) and of -( 2^46 - 1 ), though both fold exactly
+//   in IEEE double and the positive mirrors are accepted, as is -( 2^52 + 1 ) / 2^16 above. The
+//   expression is the one FIX always had, so this is MSVC's behaviour, not this macro's; under /WX
+//   it is a build error.
 
 FIX_TABLE_ROW( 0.0, 0LL )
 FIX_TABLE_ROW( -0.0, 0LL )
@@ -61,7 +63,6 @@ FIX_TABLE_ROW( 65535.99999237060546875, 4294967296LL )
 FIX_TABLE_ROW( -65535.99999237060546875, -4294967296LL )
 FIX_TABLE_ROW( 140737488355327.0, 9223372036854710272LL )
 FIX_TABLE_ROW( 70368744177663.0, 4611686018427322368LL )
-FIX_TABLE_ROW( -70368744177663.0, -4611686018427322368LL )
 FIX_TABLE_ROW( 1e8f, 6553600000000LL )
 FIX_TABLE_ROW( 4e9f, 262144000000000LL )
 FIX_TABLE_ROW( 16777217.0f, 1099511627776LL )

@@ -73,6 +73,11 @@ excludes by design.
 - **Vectors, quaternions, matrices, transforms and world positions** (`fixed_vec.h`):
   the arithmetic, `fixNormalize`, `fixRotateVector`, `fixNLerp`, `fixInvertMatrix`,
   `fixSolve3`, the axis/angle and twist/swing accessors, and the validity predicates.
+- **Turns, Q2.62 sine and cosine, integer square roots** (`fixed_turn.h`): an angle as a
+  fraction of a turn in a `uint64_t` (`fixTurn`, exact modulo a turn), its cosine and sine in
+  Q2.62 within 2 units of 2^-62, exact rate-times-time advance, the radian conversions, and
+  exact integer square roots to 128 bits with no floating point at all. From Patrick Doane's
+  integer ephemeris.
 - **Fixed-point time** (`fixed_time.h`): Q32.32, exact conversion to and from `fixed_t`,
   because time accumulates and accumulation must not round.
 - **Wide 128-bit coordinates** (`fixed_wide.h`): the Q112.16 scalar and position types,

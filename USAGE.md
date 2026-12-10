@@ -391,6 +391,39 @@ fixed_t s2 = fixSmoothCriticallyDampedUpDown( current, target, &v2,
 `raw * 2^30 / length`, rounded to nearest and clamped to [-1, 1]. `length` must be
 non-zero.
 
+### Turns — `fixed/fixed_turn.h`
+
+The wide maths a frame tree needs, integer only (no `double` anywhere, the square roots
+included). An angle is a `fixTurn`: a `uint64_t` in units of 2^-64 of a whole turn, so it wraps
+for free and adding angles never rounds. A sine or cosine is Q2.62 (one is 2^62). From Patrick
+Doane's integer ephemeris.
+
+```c
+fixTurn a = fixTurnFraction( 1, 12 );            // a twelfth of a turn, floor( 2^64 / 12 )
+fixCosSin62 w = fixTurnCosSin62( a );            // Q2.62, within 2 units of 2^-62
+fixCosSin32 n = fixTurnCosSin32( a );            // the same rounded to Q32.32
+fixCosSin   f = fixTurnCosSin( a );              // ... or to fixed_t
+
+fixTurn spin = fixTurnAdvance( rate, t );        // rate in 2^-64 turn/s, t a fixTime: exact mod a turn
+fixed_t r = fixTurnToRadians( a );               // into [-pi, pi], rounded to nearest
+fixTurn  b = fixTurnFromRadians( FIX( 0.7 ) );   // any fixed_t angle, reduced exactly
+
+uint64_t i = fixISqrt64( v );                    // floor( sqrt( v ) )
+uint64_t j = fixISqrt128( fixUInt128Make( hi, lo ) );
+int64_t  len = fixSqrtQ62( x2 + y2 );            // a Q2.62 length, floored
+int64_t  q = fixSqrtQ32( v32 );                  // Q32.32 root, floored
+
+int64_t m = fixMulShiftRound( a62, b62, 62 );    // Q62 product, rounded (a tie up)
+int64_t k = fixMulShiftFloor( rate, t, 32 );     // floored, the low 64 bits
+```
+
+The sine and cosine reduce exactly: the quadrant is the turn's top bits, so
+`fixTurnCosSin62( t + FIX_TURN_QUARTER )` is `( -sine, cosine )` of `t` bit for bit, and
+the cardinal points are exact. The rest, within an eighth of a turn, goes through Horner
+series in Q62 to x^21 and x^22. Measured against a 300-bit oracle the error is at most one
+unit of 2^-62. The radians-to-turn conversion multiplies by a 128-bit 1 / 2 pi, so even
+2^47 radians reduces to the right 2^-64 of a turn.
+
 ### Vectors — `fixed/fixed_vec.h`
 
 ```c
@@ -802,5 +835,6 @@ Build-time switches:
 | `fixed/fixed_vec.h` | vectors, quaternions, matrices, transforms, AABBs, planes, validators |
 | `fixed/fixed_wide.h` | Q112.16 scalars, wide positions, wide transforms and boxes |
 | `fixed/fixed_time.h` | Q32.32 time |
+| `fixed/fixed_turn.h` | turns, Q2.62 sine and cosine, radians, integer square roots |
 | `fixed/fixed_quantize.h` | arbitrary-scale conversion and Q-format crossing |
 | `fixed/base.h` | the overridable macro set |

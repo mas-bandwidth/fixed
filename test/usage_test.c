@@ -20,6 +20,7 @@
 #include "fixed/fixed_math.h"
 #include "fixed/fixed_quantize.h"
 #include "fixed/fixed_time.h"
+#include "fixed/fixed_turn.h"
 #include "fixed/fixed_vec.h"
 #include "fixed/fixed_wide.h"
 #include <stdint.h>
@@ -283,6 +284,26 @@ int main( void )
 	CLAIM( "The 128-bit vocabulary", fixISqrt128High( 0, 144 ) == 12 );
 	CLAIM( "The 128-bit vocabulary", fixISqrt128High( 0, 143 ) == 11 );
 	CLAIM( "The 128-bit vocabulary", fixISqrt128High( 1, 0 ) == UINT64_C( 0x100000000 ) );
+
+	// ---- "Turns" -------------------------------------------------------------------
+	CLAIM( "Turns", FIX_Q62_ONE == ( (int64_t)1 << 62 ) );
+	CLAIM( "Turns", fixTurnFraction( 1, 12 ) == UINT64_MAX / 12 );
+	CLAIM( "Turns", fixTurnCosSin62( 0 ).cosine == FIX_Q62_ONE && fixTurnCosSin62( 0 ).sine == 0 );
+	CLAIM( "Turns", fixTurnCosSin62( FIX_TURN_QUARTER ).cosine == 0 && fixTurnCosSin62( FIX_TURN_QUARTER ).sine == FIX_Q62_ONE );
+	CLAIM( "Turns", fixTurnCosSin62( FIX_TURN_HALF ).cosine == -FIX_Q62_ONE && fixTurnCosSin62( FIX_TURN_HALF ).sine == 0 );
+	CLAIM( "Turns", fixTurnCosSin62( UINT64_C( 0x123456789abcdef ) + FIX_TURN_QUARTER ).cosine ==
+						-fixTurnCosSin62( UINT64_C( 0x123456789abcdef ) ).sine &&
+					fixTurnCosSin62( UINT64_C( 0x123456789abcdef ) + FIX_TURN_QUARTER ).sine ==
+						fixTurnCosSin62( UINT64_C( 0x123456789abcdef ) ).cosine );
+	CLAIM( "Turns", fixTurnCosSin( FIX_TURN_HALF ).cosine == -FIX_ONE );
+	CLAIM( "Turns", fixTurnAdvance( FIX_TURN_QUARTER, 5 * FIX_TIME_ONE ) == FIX_TURN_QUARTER );
+	CLAIM( "Turns", fixTurnToRadians( FIX_TURN_HALF ) == -205887 );
+	CLAIM( "Turns", fixTurnFromRadians( 0 ) == 0 );
+	CLAIM( "Turns", fixISqrt64( 143 ) == 11 && fixISqrt64( 144 ) == 12 );
+	CLAIM( "Turns", fixISqrt128( fixUInt128Make( 1, 0 ) ) == UINT64_C( 0x100000000 ) );
+	CLAIM( "Turns", fixSqrtQ62( FIX_Q62_ONE / 4 ) == FIX_Q62_ONE / 2 );
+	CLAIM( "Turns", fixSqrtQ32( (int64_t)9 << 32 ) == ( (int64_t)3 << 32 ) );
+	CLAIM( "Turns", fixMulShiftRound( 3, 1, 1 ) == 2 && fixMulShiftFloor( -1, 1, 1 ) == -1 );
 
 	if ( fails )
 	{

@@ -34,7 +34,7 @@ static int fails = 0;
 
 static fixVec3 V( float x, float y, float z )
 {
-	fixVec3 v = { FIX( x ), FIX( y ), FIX( z ) };
+	fixVec3 v = { fixFromFloat( x ), fixFromFloat( y ), fixFromFloat( z ) };
 	return v;
 }
 

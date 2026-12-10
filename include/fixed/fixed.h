@@ -52,10 +52,48 @@ typedef int64_t fixed_t;
 /// Negative saturation value
 #define FIX_MIN ( -INT64_MAX )
 
-/// Convert a numeric literal to fixed point at compile time, e.g. FIX( 1.5f ).
-/// Works in static initializers. Rounds to nearest.
-#define FIX( x )                                                                                                              \
+/// The rounding FIX does, with no check that x is a constant. Not for use outside this header:
+/// FIX is the public spelling, and fixFromDouble the run-time one.
+#define FIX_CONSTANT_VALUE_( x )                                                                                              \
 	( (fixed_t)( (double)( x ) * (double)FIX_ONE + ( (double)( x ) >= 0.0 ? 0.5 : -0.5 ) ) )
+
+/// Convert a numeric constant to fixed point at compile time, e.g. FIX( 1.5f ).
+/// Works in static initializers. Rounds to nearest: x * 2^16 + 0.5 (or - 0.5) in double,
+/// truncated toward zero, which every compiler folds the same way (test/fix_literal_test.c
+/// pins the table, including the cases where the + 0.5 itself rounds).
+///
+/// x MUST be a constant the compiler evaluates while compiling. A variable or a parameter does
+/// not compile, so a double never becomes a fixed_t at run time through this macro; the run-time
+/// conversion is the boundary helper fixFromDouble (or fixFromFloat). How each compiler is held:
+///
+/// - C++ (every compiler): the value is a template argument, which must be a constant
+///   expression. A const double is refused too; a constexpr one is accepted.
+/// - C on gcc and clang (and clang-cl): a _Static_assert on __builtin_constant_p( x ). gcc and
+///   clang may also accept a const-qualified object whose value they can fold (gcc at -O1 and
+///   above only); a plain variable or a parameter is refused at every level.
+/// - C on plain MSVC: the value check is a constant array bound, which MSVC's C compiler
+///   requires to be a compile-time constant (C2057 otherwise).
+///
+/// test/fix_literal_reject.c builds each refusal and CTest requires each build to fail.
+#if defined( __cplusplus )
+extern "C++"
+{
+	template <fixed_t V> struct fixConstant_
+	{
+		static constexpr fixed_t value = V;
+	};
+}
+	#define FIX( x ) ( (fixed_t)fixConstant_<FIX_CONSTANT_VALUE_( x )>::value )
+#elif defined( __GNUC__ ) || defined( __clang__ )
+	#define FIX( x )                                                                                                          \
+		( FIX_CONSTANT_VALUE_( x ) +                                                                                          \
+		  (fixed_t)( 0 * sizeof( struct {                                                                                     \
+			  _Static_assert( __builtin_constant_p( x ), "FIX( x ) needs a compile-time constant: use fixFromDouble at run time" ); \
+			  int fixConstant_;                                                                                               \
+		  } ) ) )
+#else
+	#define FIX( x ) ( FIX_CONSTANT_VALUE_( x ) + (fixed_t)( 0 * sizeof( char[( ( x ) * 0 == 0 ) ? 1 : 1] ) ) )
+#endif
 
 /// Left shift that is well defined for negative values (two's complement wrap).
 /// C makes shifting a negative value undefined; routing through unsigned keeps

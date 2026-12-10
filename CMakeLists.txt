@@ -7,7 +7,18 @@ project(fixed C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 if (MSVC)
-    add_compile_options(/std:c11)
+    add_compile_options($<$<COMPILE_LANGUAGE:C>:/std:c11>)
+endif()
+
+# C++ is used by the tests only (test/fix_literal_test.cpp and the C++ reject cases: FIX has a C++
+# form). The library itself is C. Where no C++ compiler is found those tests are skipped.
+include(CheckLanguage)
+check_language(CXX)
+if (CMAKE_CXX_COMPILER)
+    enable_language(CXX)
+    set(CMAKE_CXX_STANDARD 11)
+    set(CMAKE_CXX_STANDARD_REQUIRED ON)
+    set(CMAKE_CXX_EXTENSIONS OFF)
 endif()
 
 # ZERO WARNINGS, AS ERRORS, BY DEFAULT. Every target here -- the library, both 128-bit
@@ -99,6 +110,56 @@ add_test(NAME exhaustive COMMAND fixed_exhaustive_test)
 add_executable(fixed_aabb_test test/aabb_test.c)
 target_link_libraries(fixed_aabb_test PRIVATE fixed)
 add_test(NAME aabb COMMAND fixed_aabb_test)
+
+# FIX( x ) FOLDS EVERY CONSTANT THE SAME WAY ON EVERY COMPILER: the pinned table of
+# test/fix_literal_table.h, as a C static initializer and as C++ static_asserts.
+add_executable(fixed_fix_literal_test test/fix_literal_test.c)
+target_link_libraries(fixed_fix_literal_test PRIVATE fixed)
+add_test(NAME fix_literal COMMAND fixed_fix_literal_test)
+if (CMAKE_CXX_COMPILER)
+    add_executable(fixed_fix_literal_cpp_test test/fix_literal_test.cpp)
+    target_link_libraries(fixed_fix_literal_cpp_test PRIVATE fixed)
+    add_test(NAME fix_literal_cpp COMMAND fixed_fix_literal_cpp_test)
+endif()
+
+# FIX REFUSES A NON-CONSTANT. Each case of test/fix_literal_reject.c is an object library left
+# out of the default build; its test builds it and passes only when the build fails with the
+# compiler's constant-expression error, matched below, so an unrelated breakage does not pass.
+# The file with no case defined is the control and is part of the default build.
+#   C on gcc, clang, clang-cl: FIX's _Static_assert (gcc at -O1 and up words it "not constant")
+#   C on plain MSVC:           C2057, expected constant expression
+#   C++:                       the template argument is not a constant expression (C2975 on MSVC)
+set(FIX_REJECT_REGEX_C "needs a compile-time constant|expression in static assertion is not constant|C2057")
+set(FIX_REJECT_REGEX_CXX "not a constant expression|not usable in a constant expression|C2975|C2131|C2057")
+set(FIX_REJECT_LANGUAGES C)
+if (CMAKE_CXX_COMPILER)
+    list(APPEND FIX_REJECT_LANGUAGES CXX)
+endif()
+foreach(language ${FIX_REJECT_LANGUAGES})
+    if (language STREQUAL "C")
+        set(reject_source test/fix_literal_reject.c)
+        set(reject_cases GLOBAL PARAMETER LOCAL)
+    else()
+        set(reject_source test/fix_literal_reject.cpp)
+        # C++ refuses a const double as well; C on gcc and clang may fold one (fixed.h)
+        set(reject_cases GLOBAL PARAMETER LOCAL CONST)
+    endif()
+    string(TOLOWER ${language} suffix)
+    add_library(fixed_fix_reject_control_${suffix} OBJECT ${reject_source})
+    target_include_directories(fixed_fix_reject_control_${suffix} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    foreach(case ${reject_cases})
+        string(TOLOWER ${case} name)
+        set(target fixed_fix_reject_${name}_${suffix})
+        add_library(${target} OBJECT EXCLUDE_FROM_ALL ${reject_source})
+        target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+        target_compile_definitions(${target} PRIVATE FIX_REJECT_${case})
+        add_test(NAME fix_reject_${name}_${suffix}
+            COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target ${target} --config $<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,Debug>)
+        set_tests_properties(fix_reject_${name}_${suffix} PROPERTIES
+            PASS_REGULAR_EXPRESSION "${FIX_REJECT_REGEX_${language}}"
+            RESOURCE_LOCK fix_reject_build)
+    endforeach()
+endforeach()
 
 # A consumer that overrides only FIX_API. Guards the per-macro guarding in base.h --
 # nothing else in this build overrides anything, so that whole path is dark code from in

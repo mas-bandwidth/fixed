@@ -300,7 +300,7 @@ delayed, and invisible until scale.
 
 | name | value |
 |---|---|
-| `FIX( x )` | compile-time literal, rounds to nearest — works in static initializers |
+| `FIX( x )` | compile-time constant, rounds to nearest — works in static initializers; a variable or parameter does not compile (use `fixFromDouble` at a boundary) |
 | `FIX_FRACTION_BITS` | 16 |
 | `FIX_ONE` | 1.0 (65536) |
 | `FIX_HALF` | 0.5 (32768) |

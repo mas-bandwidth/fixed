@@ -122,6 +122,20 @@ add_executable(fixed_aabb_test test/aabb_test.c)
 target_link_libraries(fixed_aabb_test PRIVATE fixed)
 add_test(NAME aabb COMMAND fixed_aabb_test)
 
+# fixed_turn.h: turns, Q2.62 sine and cosine, radians, integer square roots. Against the 300-bit
+# oracle of test/turn_reference.py (its output is test/turn_reference.h), Patrick Doane's
+# originals, the quadrant boundaries, and a frozen hash. Its negative control adds 3 units to
+# every sine and MUST fail.
+add_executable(fixed_turn_test test/turn_test.c)
+target_link_libraries(fixed_turn_test PRIVATE fixed)
+add_test(NAME turn COMMAND fixed_turn_test)
+
+add_executable(fixed_turn_negative_control test/turn_test.c)
+target_link_libraries(fixed_turn_negative_control PRIVATE fixed)
+target_compile_definitions(fixed_turn_negative_control PRIVATE FIXED_NEGATIVE_CONTROL)
+add_test(NAME turn_negative_control COMMAND fixed_turn_negative_control)
+set_tests_properties(turn_negative_control PROPERTIES WILL_FAIL TRUE)
+
 # FIX( x ) FOLDS EVERY CONSTANT THE SAME WAY ON EVERY COMPILER WITH FLT_EVAL_METHOD == 0 (fixed.h
 # refuses the others): the pinned table of test/fix_literal_table.h, as a C static initializer and
 # as C++ static_asserts.
@@ -387,7 +401,7 @@ if (TARGET fixed_emulated)
     # inverse_envelope is in this list for a specific reason: the 256-bit layer the wide
     # arm runs on is written entirely in the fixUInt128 vocabulary, so an emulated build
     # is the only thing that checks the emulated 256-bit arithmetic at all.
-    foreach(suite determinism transcendental wide_time wide_arith exhaustive aabb port_equality int128 geometry inverse_envelope int256_division numerical_regression unsigned_negation)
+    foreach(suite determinism transcendental wide_time wide_arith exhaustive aabb port_equality int128 geometry inverse_envelope int256_division numerical_regression unsigned_negation turn)
         add_executable(fixed_${suite}_emulated_test test/${suite}_test.c)
         target_link_libraries(fixed_${suite}_emulated_test PRIVATE fixed_emulated)
         if (NOT WIN32)

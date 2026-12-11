@@ -80,7 +80,10 @@ typedef int64_t fixed_t;
 /// variable or a parameter does not compile; the run-time conversion is the boundary helper
 /// fixFromDouble (or fixFromFloat). No long double: its value differs between platforms (an
 /// L-suffixed constant rounds differently on arm64 and x86-64), so C on gcc and clang and every
-/// C++ compiler refuse one; plain MSVC's long double is a double. How each compiler is held:
+/// C++ compiler refuse one; plain MSVC's long double is a double. The check is on the type, so a
+/// cast hides one: FIX( (double)0.1L ) compiles, and its value is the long double rounded to
+/// double, which can differ between x86-64 (80-bit) and arm64 (128-bit on Linux, 64-bit on Apple)
+/// by double rounding. Never write an L suffix inside FIX. How each compiler is held:
 ///
 /// - C++11 and later (every compiler): the value is a template argument, which must be a constant
 ///   expression, and a constexpr check refuses long double and an out-of-range value. A constexpr
@@ -89,8 +92,10 @@ typedef int64_t fixed_t;
 ///   as the template argument). C++98 is not supported.
 /// - C on gcc and clang (and clang-cl): _Static_asserts on __builtin_constant_p( x ), the type
 ///   and the range. gcc and clang may also accept a const-qualified object whose value they can
-///   fold (gcc at -O1 and above only), and gcc accepts what it folds itself, such as sin( 1.0 );
-///   a plain variable or a parameter is refused at every level. The anonymous struct makes gcc's
+///   fold (gcc at -O1 and above only), and gcc accepts what it folds itself, such as sin( 1.0 ).
+///   clang also accepts a compound literal, FIX( (double){ 1.5 } ), and at -O0 evaluates it at
+///   run time (gcc refuses it); no cheap check tells it from a constant, so do not write one.
+///   A plain variable or a parameter is refused at every level. The anonymous struct makes gcc's
 ///   -Wc++-compat warn at every use.
 /// - C on plain MSVC: the value and range checks are a constant array bound, which MSVC's C
 ///   compiler requires to be a compile-time constant (C2057 otherwise; C2118 out of range).

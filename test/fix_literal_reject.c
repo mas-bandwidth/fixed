@@ -78,11 +78,13 @@ fixed_t fixRejectProbe( double x )
 	return FIX( 1.5L );
 }
 #else
-static const fixed_t fixRejectEdges[2] = { FIX( 140737488355327.0 ), FIX( -140737488355327.0 ) };
+// the top of the range, and the most negative row the pinned table has (plain MSVC warns C4056
+// on FIX of -( 2^47 - 1 ): test/fix_literal_table.h)
+static const fixed_t fixRejectEdges[2] = { FIX( 140737488355327.0 ), FIX( -68719476736.0000152587890625 ) };
 fixed_t fixRejectProbe( double x );
 fixed_t fixRejectProbe( double x )
 {
 	(void)x;
-	return FIX( 1.5 ) + FIX( -0.25f ) + FIX( 1.0 / 3.0 ) + FIX( 3 ) + ( fixRejectEdges[0] ^ FIX( -140737488355327.0 ) ) + fixRejectEdges[1] / 4;
+	return FIX( 1.5 ) + FIX( -0.25f ) + FIX( 1.0 / 3.0 ) + FIX( 3 ) + ( fixRejectEdges[0] ^ FIX( 140737488355327.0 ) ) + fixRejectEdges[1] / 4;
 }
 #endif

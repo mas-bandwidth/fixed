@@ -400,6 +400,7 @@ Doane's integer ephemeris.
 
 ```c
 fixTurn a = fixTurnFraction( 1, 12 );            // a twelfth of a turn, floor( 2^64 / 12 )
+fixTurn b = fixTurnFraction( 13, 12 );           // the same: whole turns drop out (den 0 gives 0)
 fixCosSin62 w = fixTurnCosSin62( a );            // Q2.62, within 2 units of 2^-62
 fixCosSin32 n = fixTurnCosSin32( a );            // the same rounded to Q32.32
 fixCosSin   f = fixTurnCosSin( a );              // ... or to fixed_t
@@ -414,15 +415,20 @@ int64_t  len = fixSqrtQ62( x2 + y2 );            // a Q2.62 length, floored
 int64_t  q = fixSqrtQ32( v32 );                  // Q32.32 root, floored
 
 int64_t m = fixMulShiftRound( a62, b62, 62 );    // Q62 product, rounded (a tie up)
+int64_t n = fixMulShiftRoundAway( a62, b62, 62 ); // rounded, a tie away from zero (odd)
 int64_t k = fixMulShiftFloor( rate, t, 32 );     // floored, the low 64 bits
 ```
 
 The sine and cosine reduce exactly: the quadrant is the turn's top bits, so
 `fixTurnCosSin62( t + FIX_TURN_QUARTER )` is `( -sine, cosine )` of `t` bit for bit, and
-the cardinal points are exact. The rest, within an eighth of a turn, goes through Horner
-series in Q62 to x^21 and x^22. Measured against a 300-bit oracle the error is at most one
-unit of 2^-62. The radians-to-turn conversion multiplies by a 128-bit 1 / 2 pi, so even
-2^47 radians reduces to the right 2^-64 of a turn.
+the cardinal points are exact. The series argument rounds symmetrically, so the reflections
+hold bit for bit too: `sin( -t ) == -sin( t )`, `cos( -t ) == cos( t )`,
+`sin( quarter - t ) == cos( t )`, and sin 45 equals cos 45. The rest, within an eighth of a
+turn, goes through Horner series in Q62 to x^21 and x^22. Measured against a 300-bit oracle
+each result is within one unit of the correctly rounded value; the true error is under 2
+units of 2^-62 (worst measured 1.46). The radians-to-turn conversion multiplies by a
+128-bit 1 / 2 pi, so any input reduces exactly modulo a turn before it rounds to nearest:
+even 2^47 radians lands on the right 2^-64 of a turn.
 
 ### Vectors — `fixed/fixed_vec.h`
 

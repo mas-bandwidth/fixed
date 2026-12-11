@@ -304,6 +304,10 @@ int main( void )
 	CLAIM( "Turns", fixSqrtQ62( FIX_Q62_ONE / 4 ) == FIX_Q62_ONE / 2 );
 	CLAIM( "Turns", fixSqrtQ32( (int64_t)9 << 32 ) == ( (int64_t)3 << 32 ) );
 	CLAIM( "Turns", fixMulShiftRound( 3, 1, 1 ) == 2 && fixMulShiftFloor( -1, 1, 1 ) == -1 );
+	CLAIM( "Turns", fixMulShiftRoundAway( 3, 1, 1 ) == 2 && fixMulShiftRoundAway( -3, 1, 1 ) == -2 );
+	CLAIM( "Turns", fixTurnCosSin62( (fixTurn)1 << 61 ).sine == fixTurnCosSin62( (fixTurn)1 << 61 ).cosine );
+	CLAIM( "Turns", fixTurnCosSin62( (fixTurn)0 - ( (fixTurn)1 << 60 ) ).sine == -fixTurnCosSin62( (fixTurn)1 << 60 ).sine );
+	CLAIM( "Turns", fixTurnFraction( 5, 4 ) == FIX_TURN_QUARTER && fixTurnFraction( 1, 0 ) == 0 );
 
 	if ( fails )
 	{

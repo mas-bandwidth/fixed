@@ -11,7 +11,7 @@
 // fraction of a turn, the quadrant taken exactly from its top bits, Horner series in Q62, his
 // rounded multiply-shift and his bit-by-bit square root. What changed on the way in: the
 // sine and cosine come out in Q2.62 rather than rounded to Q32, so the series runs two orders
-// further (x^21 and x^22 rather than x^13 and x^14, which left 3e-14 of truncation error); the
+// further (x^21 and x^22 rather than x^13 and x^14, which left 2.04e-14 of truncation error); the
 // products go through fixed_int128.h, so plain MSVC's emulated pair gives the same bits; the
 // radian conversions use wider constants and round to nearest; and the square roots reach 128
 // bits.
@@ -28,13 +28,13 @@
 // ERROR BOUNDS, against a 300-bit oracle (test/turn_reference.py), asserted by test/turn_test.c
 // on its reference rows and measured offline over 300,000 more turns (random, within 2^19 of an
 // octant boundary, and small):
-// - fixTurnCosSin62: within 2 units of 2^-62 of the true cosine and sine (worst measured: 1;
-//   69% exact).
+// - fixTurnCosSin62: within one unit of the correctly rounded cosine and sine (69% equal to
+//   it); the true error is under 2 units of 2^-62 (worst measured: 1.46).
 // - fixTurnCosSin32 and fixTurnCosSin: the Q2.62 results rounded to nearest, so within half a
 //   unit of their own format plus 2^-61.
 // - fixTurnToRadians32, fixTurnToRadians, fixTurnFromRadians32, fixTurnFromRadians: within one
 //   unit of their output (correctly rounded on every reference row). The radians-to-turn pair
-//   reduces any input modulo a turn exactly, through a 128-bit 1 / 2 pi.
+//   reduces any input exactly modulo a turn, through a 128-bit 1 / 2 pi, then rounds to nearest.
 // - fixISqrt64, fixISqrt128, fixSqrtQ32, fixSqrtQ62: exact floors.
 // - fixTurnFraction and fixTurnAdvance: exact.
 #pragma once
@@ -176,14 +176,13 @@ FIX_ALWAYS_INLINE fixTurn fixTurnFromRadiansBits_( int64_t radians, int bits )
 	return radians < 0 ? (uint64_t)0 - turn : turn;
 }
 
-/// Radians in Q32.32 as a turn, modulo a turn, rounded to nearest. Every input reduces exactly.
+/// Radians in Q32.32 as a turn: reduced exactly modulo a turn, then rounded to nearest.
 FIX_ALWAYS_INLINE fixTurn fixTurnFromRadians32( int64_t radians )
 {
 	return fixTurnFromRadiansBits_( radians, 32 );
 }
 
-/// Radians in Q48.16 (fixed_t) as a turn, modulo a turn, rounded to nearest. Every fixed_t angle
-/// reduces exactly.
+/// Radians in Q48.16 (fixed_t) as a turn: reduced exactly modulo a turn, then rounded to nearest.
 FIX_ALWAYS_INLINE fixTurn fixTurnFromRadians( fixed_t radians )
 {
 	return fixTurnFromRadiansBits_( radians, FIX_FRACTION_BITS );

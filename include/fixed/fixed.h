@@ -390,8 +390,8 @@ FIX_ALWAYS_INLINE fixed_t fixMulDiv( fixed_t a, fixed_t b, fixed_t c )
 	return (fixed_t)fixInt128ToI64( q );
 }
 
-// The exact integer square root below is integer only: no floating-point instruction, no libm,
-// the same instructions' worth of arithmetic on every compiler and both 128-bit backends.
+// The exact integer square root below is integer only: no floating-point instruction and no
+// libm, the same integer arithmetic on every compiler and both 128-bit backends.
 //
 // Leading zero count of a NONZERO 64-bit value, for the square root's normalization. gcc and
 // clang (clang-cl too) take the integer instruction; plain MSVC writes it out. Internal.

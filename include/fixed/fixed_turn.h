@@ -5,7 +5,7 @@
 // Turns, Q2.62 sine and cosine, and integer square roots: the wide maths a frame tree needs (a
 // body on a circular orbit, a frame turned about an axis), integer only, so every platform and
 // compiler gives the same bits. No floating point and no libm anywhere in this header, the
-// square roots included (fixSqrt seeds from a hardware double; these do not).
+// square roots included.
 //
 // From Patrick Doane's integer ephemeris, contributed by him to this library: the angle as a
 // fraction of a turn, the quadrant taken exactly from its top bits, Horner series in Q62, his

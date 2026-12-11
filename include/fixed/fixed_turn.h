@@ -103,12 +103,17 @@ FIX_ALWAYS_INLINE int64_t fixMulShiftFloor( int64_t a, int64_t b, int shift )
 // Turn arithmetic
 // ---------------------------------------------------------------------------------------------
 
-/// num / den of a turn: floor( num * 2^64 / den ), exactly. Requires 0 <= num < den.
+/// num / den of a turn: floor( num * 2^64 / den ) modulo a turn, exactly. Total: a num at or past
+/// den reduces modulo den (whole turns drop out), and a zero den gives zero.
 FIX_ALWAYS_INLINE fixTurn fixTurnFraction( uint64_t num, uint64_t den )
 {
-	FIX_ASSERT( den > 0 && num < den );
+	if ( den == 0 )
+	{
+		return 0;
+	}
 	uint64_t remainder;
-	return fixUInt128DivRemBy64( fixUInt128Make( num, 0 ), den, &remainder );
+	// num % den < den, so the quotient fits in 64 bits (a wider one traps the x86-64 divide)
+	return fixUInt128DivRemBy64( fixUInt128Make( num % den, 0 ), den, &remainder );
 }
 
 /// The angle a rate turns through in a time: floor( rate * t / 2^32 ) modulo a turn, where rate

@@ -384,6 +384,11 @@ static void testTurnArithmetic( void )
 	CHECK( fixTurnFraction( 1, 4 ) == FIX_TURN_QUARTER && fixTurnFraction( 1, 2 ) == FIX_TURN_HALF && fixTurnFraction( 3, 4 ) == FIX_TURN_THREE_QUARTERS,
 		   "quarters" );
 	CHECK( fixTurnFraction( 0, 7 ) == 0 && fixTurnFraction( 1, 3 ) == 0x5555555555555555ULL, "thirds" );
+	// total: num reduces modulo den, and a zero den gives zero (no trap, no assert)
+	CHECK( fixTurnFraction( 1, 1 ) == 0 && fixTurnFraction( 5, 3 ) == fixTurnFraction( 2, 3 ) && fixTurnFraction( 7, 4 ) == FIX_TURN_THREE_QUARTERS,
+		   "num at or past den reduces modulo den" );
+	CHECK( fixTurnFraction( UINT64_MAX, 2 ) == FIX_TURN_HALF && fixTurnFraction( UINT64_MAX, UINT64_MAX ) == 0, "the largest num" );
+	CHECK( fixTurnFraction( 1, 0 ) == 0 && fixTurnFraction( 0, 0 ) == 0 && fixTurnFraction( UINT64_MAX, 0 ) == 0, "a zero den gives zero" );
 
 	// advance: against the same product taken the other way, the rate read as signed and the
 	// 2^64 put back

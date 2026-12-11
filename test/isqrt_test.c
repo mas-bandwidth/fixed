@@ -176,7 +176,7 @@ int main( void )
 			hash *= UINT64_C( 0x100000001b3 );
 		}
 	}
-	const uint64_t frozenHash = UINT64_C( 0x0000000000000000 );
+	const uint64_t frozenHash = UINT64_C( 0x0e6758319ea1bd98 );
 	printf( "isqrt random-sweep hash = 0x%016llx\n", (unsigned long long)hash );
 	if ( hash != frozenHash )
 	{

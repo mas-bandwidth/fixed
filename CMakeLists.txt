@@ -11,10 +11,21 @@ if (MSVC)
 endif()
 
 # C++ is used by the tests only (test/fix_literal_test.cpp and the C++ reject cases: FIX has a C++
-# form). The library itself is C. Where no C++ compiler is found those tests are skipped.
+# form). The library itself is C. Where no C++ compiler is found those tests are skipped. Only a
+# top-level build turns C++ on by default: a parent project that adds this directory chooses its
+# own languages (enable_language from a subdirectory leaves the parent half configured), and sets
+# FIX_CXX_TESTS to have them.
+if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    set(FIX_CXX_TESTS_DEFAULT ON)
+else()
+    set(FIX_CXX_TESTS_DEFAULT OFF)
+endif()
+option(FIX_CXX_TESTS "Build FIX's C++ tests (needs a C++ compiler)" ${FIX_CXX_TESTS_DEFAULT})
 include(CheckLanguage)
-check_language(CXX)
-if (CMAKE_CXX_COMPILER)
+if (FIX_CXX_TESTS)
+    check_language(CXX)
+endif()
+if (FIX_CXX_TESTS AND CMAKE_CXX_COMPILER)
     enable_language(CXX)
     set(CMAKE_CXX_STANDARD 11)
     set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -111,12 +122,13 @@ add_executable(fixed_aabb_test test/aabb_test.c)
 target_link_libraries(fixed_aabb_test PRIVATE fixed)
 add_test(NAME aabb COMMAND fixed_aabb_test)
 
-# FIX( x ) FOLDS EVERY CONSTANT THE SAME WAY ON EVERY COMPILER: the pinned table of
-# test/fix_literal_table.h, as a C static initializer and as C++ static_asserts.
+# FIX( x ) FOLDS EVERY CONSTANT THE SAME WAY ON EVERY COMPILER WITH FLT_EVAL_METHOD == 0 (fixed.h
+# refuses the others): the pinned table of test/fix_literal_table.h, as a C static initializer and
+# as C++ static_asserts.
 add_executable(fixed_fix_literal_test test/fix_literal_test.c)
 target_link_libraries(fixed_fix_literal_test PRIVATE fixed)
 add_test(NAME fix_literal COMMAND fixed_fix_literal_test)
-if (CMAKE_CXX_COMPILER)
+if (FIX_CXX_TESTS AND CMAKE_CXX_COMPILER)
     add_executable(fixed_fix_literal_cpp_test test/fix_literal_test.cpp)
     target_link_libraries(fixed_fix_literal_cpp_test PRIVATE fixed)
     add_test(NAME fix_literal_cpp COMMAND fixed_fix_literal_cpp_test)
@@ -126,28 +138,35 @@ endif()
 # out of the default build; its test builds it and passes only when the build fails with the
 # compiler's constant-expression error, matched below, so an unrelated breakage does not pass.
 # The file with no case defined is the control and is part of the default build.
-#   C on gcc, clang, clang-cl: FIX's _Static_assert (gcc at -O1 and up words it "not constant")
-#   C on plain MSVC:           C2057, expected constant expression
-#   C++:                       the template argument is not a constant expression (C2975 on MSVC)
-set(FIX_REJECT_REGEX_C "needs a compile-time constant|expression in static assertion is not constant|C2057")
-set(FIX_REJECT_REGEX_CXX "not a constant expression|not usable in a constant expression|C2975|C2131|C2057")
+#   C on gcc, clang, clang-cl: FIX's _Static_asserts (gcc at -O1 and up words it "not constant")
+#   C on plain MSVC:           C2057, expected constant expression; C2118, negative subscript
+#   C++:                       the template argument is not a constant expression (C2975 on MSVC),
+#                              or fixConstantArg_'s static_assert on long double
+# The range cases (1e30, -2^47, infinity, NaN) and long double are refused as well.
+set(FIX_REJECT_REGEX_C "needs a compile-time constant|expression in static assertion is not constant|is out of range|not long double|C2057|C2118")
+set(FIX_REJECT_REGEX_CXX "not a constant expression|not usable in a constant expression|fixConstantOutOfRange_|not long double|C2975|C2131|C2057")
 set(FIX_REJECT_LANGUAGES C)
-if (CMAKE_CXX_COMPILER)
+if (FIX_CXX_TESTS AND CMAKE_CXX_COMPILER)
     list(APPEND FIX_REJECT_LANGUAGES CXX)
 endif()
 foreach(language ${FIX_REJECT_LANGUAGES})
     if (language STREQUAL "C")
         set(reject_source test/fix_literal_reject.c)
-        set(reject_cases GLOBAL PARAMETER LOCAL)
+        # plain MSVC's C long double is a double, so nothing there tells it apart
+        if (CMAKE_C_COMPILER_ID STREQUAL "MSVC")
+            set(reject_cases GLOBAL PARAMETER LOCAL RANGE NEGATIVE_RANGE INFINITY NAN)
+        else()
+            set(reject_cases GLOBAL PARAMETER LOCAL RANGE NEGATIVE_RANGE INFINITY NAN LONG_DOUBLE)
+        endif()
     else()
         set(reject_source test/fix_literal_reject.cpp)
         # C++ refuses a const double as well, except plain MSVC, which treats a const double with a
         # constant initializer as a constant expression (still folded: it is the template argument).
         # C on gcc and clang may fold one too (fixed.h)
         if (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
-            set(reject_cases GLOBAL PARAMETER LOCAL)
+            set(reject_cases GLOBAL PARAMETER LOCAL RANGE NEGATIVE_RANGE INFINITY NAN LONG_DOUBLE)
         else()
-            set(reject_cases GLOBAL PARAMETER LOCAL CONST)
+            set(reject_cases GLOBAL PARAMETER LOCAL CONST RANGE NEGATIVE_RANGE INFINITY NAN LONG_DOUBLE)
         endif()
     endif()
     string(TOLOWER ${language} suffix)
@@ -166,6 +185,20 @@ foreach(language ${FIX_REJECT_LANGUAGES})
             RESOURCE_LOCK fix_reject_build)
     endforeach()
 endforeach()
+
+# fixed.h refuses FLT_EVAL_METHOD != 0, where FIX's double rounding (and its pins) would differ.
+# clang can set it per build with -ffp-eval-method; this control builds the reject file's control
+# case that way and requires fixed.h's #error.
+if (CMAKE_C_COMPILER_ID MATCHES "Clang" AND NOT MSVC)
+    add_library(fixed_fix_reject_eval_method_c OBJECT EXCLUDE_FROM_ALL test/fix_literal_reject.c)
+    target_include_directories(fixed_fix_reject_eval_method_c PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_compile_options(fixed_fix_reject_eval_method_c PRIVATE -ffp-eval-method=extended)
+    add_test(NAME fix_reject_eval_method_c
+        COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target fixed_fix_reject_eval_method_c --config $<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,Debug>)
+    set_tests_properties(fix_reject_eval_method_c PROPERTIES
+        PASS_REGULAR_EXPRESSION "fixed needs FLT_EVAL_METHOD == 0"
+        RESOURCE_LOCK fix_reject_build)
+endif()
 
 # A consumer that overrides only FIX_API. Guards the per-macro guarding in base.h --
 # nothing else in this build overrides anything, so that whole path is dark code from in

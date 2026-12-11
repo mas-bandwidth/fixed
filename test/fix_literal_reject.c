@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Más Bandwidth LLC
 // SPDX-License-Identifier: MIT
 //
-// FIX( x ) must not compile unless x is a compile-time constant. Each FIX_REJECT_* case below is
+// FIX( x ) must not compile unless x is a compile-time constant, in range, and not a long double. Each FIX_REJECT_* case below is
 // built by CTest as its own target, and the test passes only when that build fails with the
 // compiler's constant-expression error (CMakeLists.txt, "FIX refuses a non-constant"). With no
 // case defined, this file is the control: the same shapes with constants, built with the
@@ -9,6 +9,8 @@
 // test/fix_literal_reject.cpp builds the same cases as C++.
 
 #include "fixed/fixed.h"
+
+#include <math.h>
 
 #if defined( FIX_REJECT_GLOBAL )
 static double fixRejectGlobal = 1.5;
@@ -39,11 +41,48 @@ fixed_t fixRejectProbe( double x )
 	(void)x;
 	return FIX( c );
 }
-#else
+#elif defined( FIX_REJECT_RANGE )
+static const fixed_t fixRejectRange = FIX( 1e30 );
 fixed_t fixRejectProbe( double x );
 fixed_t fixRejectProbe( double x )
 {
 	(void)x;
-	return FIX( 1.5 ) + FIX( -0.25f ) + FIX( 1.0 / 3.0 );
+	return fixRejectRange;
+}
+#elif defined( FIX_REJECT_NEGATIVE_RANGE )
+fixed_t fixRejectProbe( double x );
+fixed_t fixRejectProbe( double x )
+{
+	(void)x;
+	return FIX( -140737488355328.0 );
+}
+#elif defined( FIX_REJECT_INFINITY )
+fixed_t fixRejectProbe( double x );
+fixed_t fixRejectProbe( double x )
+{
+	(void)x;
+	return FIX( HUGE_VAL );
+}
+#elif defined( FIX_REJECT_NAN )
+fixed_t fixRejectProbe( double x );
+fixed_t fixRejectProbe( double x )
+{
+	(void)x;
+	return FIX( NAN );
+}
+#elif defined( FIX_REJECT_LONG_DOUBLE )
+fixed_t fixRejectProbe( double x );
+fixed_t fixRejectProbe( double x )
+{
+	(void)x;
+	return FIX( 1.5L );
+}
+#else
+static const fixed_t fixRejectEdges[2] = { FIX( 140737488355327.0 ), FIX( -140737488355327.0 ) };
+fixed_t fixRejectProbe( double x );
+fixed_t fixRejectProbe( double x )
+{
+	(void)x;
+	return FIX( 1.5 ) + FIX( -0.25f ) + FIX( 1.0 / 3.0 ) + FIX( 3 ) + ( fixRejectEdges[0] ^ FIX( -140737488355327.0 ) ) + fixRejectEdges[1] / 4;
 }
 #endif

@@ -308,6 +308,7 @@ int main( void )
 	CLAIM( "Turns", fixTurnCosSin62( (fixTurn)1 << 61 ).sine == fixTurnCosSin62( (fixTurn)1 << 61 ).cosine );
 	CLAIM( "Turns", fixTurnCosSin62( (fixTurn)0 - ( (fixTurn)1 << 60 ) ).sine == -fixTurnCosSin62( (fixTurn)1 << 60 ).sine );
 	CLAIM( "Turns", fixTurnFraction( 5, 4 ) == FIX_TURN_QUARTER && fixTurnFraction( 1, 0 ) == 0 );
+	CLAIM( "Turns", fixTurnFraction( (uint64_t)-1, 3 ) == 0 && 0 - fixTurnFraction( 1, 3 ) == fixTurnFraction( 2, 3 ) + 1 );
 
 	if ( fails )
 	{

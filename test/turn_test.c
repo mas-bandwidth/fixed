@@ -5,7 +5,7 @@
 // roots, against an offline oracle and against Patrick Doane's code they came from.
 //
 // 1. The reference table (test/turn_reference.h, written by test/turn_reference.py in 300-bit
-//    integers): every Q2.62 cosine and sine within FIX_TURN_TEST_BOUND_62 units of the truth,
+//    integers): every Q2.62 cosine and sine within FIX_TURN_TEST_BOUND_62 unit of the correctly rounded truth,
 //    the Q32 and Q16 results within half a unit plus that, the radian conversions within a unit.
 //    The table holds every octant boundary of the turn with offsets -8..8, +-2^20 and +-2^40.
 // 2. Quadrant boundaries, exhaustively near each: the quarter-turn identities hold bit for bit,
@@ -25,7 +25,8 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#define FIX_TURN_TEST_BOUND_62 2
+// distance from the correctly rounded value (the table holds the oracle rounded to 2^-62)
+#define FIX_TURN_TEST_BOUND_62 1
 
 static int fails = 0;
 #define CHECK( cond, ... )                                                                                                     \

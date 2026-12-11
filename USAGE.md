@@ -401,6 +401,8 @@ Doane's integer ephemeris.
 ```c
 fixTurn a = fixTurnFraction( 1, 12 );            // a twelfth of a turn, floor( 2^64 / 12 )
 fixTurn b = fixTurnFraction( 13, 12 );           // the same: whole turns drop out (den 0 gives 0)
+fixTurn c = 0 - fixTurnFraction( 1, 3 );         // minus a third: the arguments are uint64_t, so
+                                                 // fixTurnFraction( -1, 3 ) wraps to 0, not -1/3
 fixCosSin62 w = fixTurnCosSin62( a );            // Q2.62, within 2 units of 2^-62
 fixCosSin32 n = fixTurnCosSin32( a );            // the same rounded to Q32.32
 fixCosSin   f = fixTurnCosSin( a );              // ... or to fixed_t
@@ -423,7 +425,8 @@ The sine and cosine reduce exactly: the quadrant is the turn's top bits, so
 `fixTurnCosSin62( t + FIX_TURN_QUARTER )` is `( -sine, cosine )` of `t` bit for bit, and
 the cardinal points are exact. The series argument rounds symmetrically, so the reflections
 hold bit for bit too: `sin( -t ) == -sin( t )`, `cos( -t ) == cos( t )`,
-`sin( quarter - t ) == cos( t )`, and sin 45 equals cos 45. The rest, within an eighth of a
+`sin( quarter - t ) == cos( t )`, and sin 45 equals cos 45. The Q32 and Q48.16 results round
+the Q2.62 ones to nearest with a tie going up, so their reflections hold except at a tie. The rest, within an eighth of a
 turn, goes through Horner series in Q62 to x^21 and x^22. Measured against a 300-bit oracle
 each result is within one unit of the correctly rounded value; the true error is under 2
 units of 2^-62 (worst measured 1.46). The radians-to-turn conversion multiplies by a

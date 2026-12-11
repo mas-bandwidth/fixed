@@ -118,7 +118,10 @@ FIX_ALWAYS_INLINE int64_t fixMulShiftFloor( int64_t a, int64_t b, int shift )
 // ---------------------------------------------------------------------------------------------
 
 /// num / den of a turn: floor( num * 2^64 / den ) modulo a turn, exactly. Total: a num at or past
-/// den reduces modulo den (whole turns drop out), and a zero den gives zero.
+/// den reduces modulo den (whole turns drop out), and a zero den gives zero. Both are uint64_t: a
+/// negative int converts to a huge unsigned value first, so fixTurnFraction( -1, 3 ) is
+/// ( 2^64 - 1 ) mod 3 = 0 thirds, not minus a third. For a negative fraction negate the turn:
+/// 0 - fixTurnFraction( 1, 3 ).
 FIX_ALWAYS_INLINE fixTurn fixTurnFraction( uint64_t num, uint64_t den )
 {
 	if ( den == 0 )
@@ -259,14 +262,19 @@ FIX_INLINE fixCosSin62 fixTurnCosSin62( fixTurn turn )
 	return result;
 }
 
-/// Q2.62 rounded to `bits` fraction bits, nearest, a tie going up. 1 <= bits <= 61.
+/// Q2.62 rounded to `bits` fraction bits, nearest, a tie going up (toward +infinity), so it is not
+/// odd at a tie: where a Q2.62 result lies exactly halfway between two Q32 (or Q48.16) values, the
+/// negated input rounds to a value one unit away from the negated result. The Q2.62 reflections
+/// are bit for bit (fixTurnCosSin62); the rounded Q32 and Q16 ones hold except at such ties.
+/// 1 <= bits <= 61.
 FIX_ALWAYS_INLINE int64_t fixRoundQ62( int64_t value, int bits )
 {
 	const int shift = 62 - bits;
 	return ( value + ( (int64_t)1 << ( shift - 1 ) ) ) >> shift;
 }
 
-/// The cosine and sine of a turn in Q32.32: fixTurnCosSin62 rounded to nearest.
+/// The cosine and sine of a turn in Q32.32: fixTurnCosSin62 rounded to nearest, a tie going up
+/// (fixRoundQ62), so its reflections are bit for bit except at a tie.
 FIX_INLINE fixCosSin32 fixTurnCosSin32( fixTurn turn )
 {
 	const fixCosSin62 wide = fixTurnCosSin62( turn );
@@ -276,7 +284,8 @@ FIX_INLINE fixCosSin32 fixTurnCosSin32( fixTurn turn )
 	return result;
 }
 
-/// The cosine and sine of a turn in Q48.16 (fixed_t): fixTurnCosSin62 rounded to nearest.
+/// The cosine and sine of a turn in Q48.16 (fixed_t): fixTurnCosSin62 rounded to nearest, a tie
+/// going up (fixRoundQ62), so its reflections are bit for bit except at a tie.
 FIX_INLINE fixCosSin fixTurnCosSin( fixTurn turn )
 {
 	const fixCosSin62 wide = fixTurnCosSin62( turn );

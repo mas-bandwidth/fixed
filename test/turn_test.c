@@ -410,6 +410,44 @@ static void testTurnArithmetic( void )
 	printf( "turn arithmetic: fractions exact (Patrick's where it fits), advance exact modulo a turn\n" );
 }
 
+static void testReflections( void )
+{
+	// sin( -t ) == -sin( t ), cos( -t ) == cos( t ) and sin( quarter - t ) == cos( t ), bit for
+	// bit, around every multiple of 2^60 (the sixteenths of a turn, where the series argument
+	// meets a rounding tie) and over random turns
+	uint64_t state = 7;
+	int checked = 0;
+	for ( int i = 0; i < 16 + 100000; i++ )
+	{
+		for ( int64_t d = -2048; d <= 2048; d++ )
+		{
+			fixTurn t;
+			if ( i < 16 )
+			{
+				t = ( (fixTurn)i << 60 ) + (fixTurn)d;
+			}
+			else if ( d == 0 )
+			{
+				t = splitmix( &state );
+			}
+			else
+			{
+				continue;
+			}
+			const fixCosSin62 a = cosSin62( t );
+			const fixCosSin62 n = cosSin62( (fixTurn)0 - t );
+			const fixCosSin62 q = cosSin62( FIX_TURN_QUARTER - t );
+			CHECK( n.sine == -a.sine && n.cosine == a.cosine, "negation at 0x%016llx: sin %lld %lld, cos %lld %lld", (unsigned long long)t,
+				   (long long)a.sine, (long long)n.sine, (long long)a.cosine, (long long)n.cosine );
+			CHECK( q.sine == a.cosine && q.cosine == a.sine, "complement at 0x%016llx", (unsigned long long)t );
+			checked++;
+		}
+	}
+	const fixCosSin62 eighth = cosSin62( (fixTurn)1 << 61 );
+	CHECK( eighth.sine == eighth.cosine, "sin 45 %lld != cos 45 %lld", (long long)eighth.sine, (long long)eighth.cosine );
+	printf( "reflections: negation and complement bit for bit on %d turns; sin 45 == cos 45\n", checked );
+}
+
 static void testHash( void )
 {
 	// Every function over a fixed sweep. Its size is fixed: the hash moves only if a result does.
@@ -455,6 +493,7 @@ int main( void )
 	testQuadrantBoundaries();
 	testSquareRoots();
 	testTurnArithmetic();
+	testReflections();
 	testHash();
 	if ( fails )
 	{

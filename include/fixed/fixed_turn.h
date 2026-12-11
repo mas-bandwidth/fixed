@@ -92,6 +92,20 @@ FIX_ALWAYS_INLINE int64_t fixMulShiftRound( int64_t a, int64_t b, int shift )
 	return fixInt128ToI64( fixInt128Shr( fixInt128Add( product, half ), shift ) );
 }
 
+/// ( a * b ) >> shift, rounded to nearest with a tie going away from zero, from the exact 128-bit
+/// product: odd in each argument, so fixMulShiftRoundAway( -a, b, s ) is -fixMulShiftRoundAway(
+/// a, b, s ) bit for bit. 1 <= shift <= 126. The low 64 bits of the rounded quotient.
+FIX_ALWAYS_INLINE int64_t fixMulShiftRoundAway( int64_t a, int64_t b, int shift )
+{
+	// a negative product p rounds to -floor( ( -p + half ) / 2^shift ) = floor( ( p + half - 1 ) /
+	// 2^shift ), since 2^shift - half = half
+	const fixInt128 product = fixInt128MulI64( a, b );
+	const int negative = ( a < 0 ) != ( b < 0 );
+	const fixInt128 half = fixInt128ShiftLeft( fixInt128FromI64( 1 ), shift - 1 );
+	const fixInt128 bias = negative ? fixInt128Sub( half, fixInt128FromI64( 1 ) ) : half;
+	return fixInt128ToI64( fixInt128Shr( fixInt128Add( product, bias ), shift ) );
+}
+
 /// ( a * b ) >> shift, floored (toward -infinity), from the exact 128-bit product. 0 <= shift
 /// <= 127. The low 64 bits of the floored quotient, so a turn computed with it wraps exactly.
 FIX_ALWAYS_INLINE int64_t fixMulShiftFloor( int64_t a, int64_t b, int shift )
@@ -186,14 +200,18 @@ FIX_ALWAYS_INLINE fixTurn fixTurnFromRadians( fixed_t radians )
 /// Q62. Then Horner series in Q62: sin x = x ( 1 - x^2/(2*3) ( 1 - x^2/(4*5) ( ... ) ) ) to x^21,
 /// cos x = 1 - x^2/(1*2) ( 1 - x^2/(3*4) ( ... ) ) to x^22. The first terms left out are under
 /// 2e-25, far below a unit. The quadrant then swaps and negates exactly, so
-/// fixTurnCosSin62( t + FIX_TURN_QUARTER ) is ( -sine, cosine ) of t bit for bit.
+/// fixTurnCosSin62( t + FIX_TURN_QUARTER ) is ( -sine, cosine ) of t bit for bit; and x rounds
+/// symmetrically, so sin( -t ) == -sin( t ), cos( -t ) == cos( t ) and sin( quarter - t ) ==
+/// cos( t ) bit for bit too (sin 45 == cos 45 included).
 FIX_INLINE fixCosSin62 fixTurnCosSin62( fixTurn turn )
 {
 	const uint64_t shifted = turn + ( (uint64_t)1 << 61 );
 	const int quadrant = (int)( shifted >> 62 );
 	// quarter turns in units of 2^-62, in [-2^61, 2^61)
 	const int64_t rest = (int64_t)( shifted & ( ( (uint64_t)1 << 62 ) - 1 ) ) - ( (int64_t)1 << 61 );
-	const int64_t x = fixMulShiftRound( rest, FIX_Q62_HALF_PI, 62 );
+	// x and the last product round symmetrically, so x( -rest ) == -x( rest ) and the sine is odd
+	// bit for bit: the reflections below hold exactly, not just the quarter-turn swaps
+	const int64_t x = fixMulShiftRoundAway( rest, FIX_Q62_HALF_PI, 62 );
 	const int64_t x2 = fixMulShiftRound( x, x, 62 );
 
 	// (2k)(2k+1) and (2k-1)(2k), the innermost first. Every product below is of non-negative
@@ -210,7 +228,14 @@ FIX_INLINE fixCosSin62 fixTurnCosSin62( fixTurn turn )
 	{
 		c = FIX_Q62_ONE - fixMulShiftRound( x2, c, 62 ) / cosineDivisors[k];
 	}
-	s = fixMulShiftRound( x, s, 62 );
+	s = fixMulShiftRoundAway( x, s, 62 );
+	if ( rest == -( (int64_t)1 << 61 ) )
+	{
+		// an odd eighth of a turn, the one rest with no mirror in [-2^61, 2^61): its mirror is the
+		// next quadrant's, whose sine is this cosine, so take the sine as minus the cosine (they
+		// are equal in magnitude here) and the two sides agree
+		s = -c;
+	}
 
 	fixCosSin62 result;
 	switch ( quadrant )

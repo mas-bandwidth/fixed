@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 Patrick Doane -- the turn angle, its quadrant reduction and Q62 series, the radian conversions, the integer square root and the rounded wide multiply-shift
+// SPDX-FileCopyrightText: 2026 Robot Game Developers LLC -- the turn angle, its quadrant reduction and Q62 series, the radian conversions, the integer square root and the rounded wide multiply-shift
 // SPDX-FileCopyrightText: 2026 Más Bandwidth LLC -- Q2.62 results, the longer series, the 128-bit seam, the square roots past 64 bits
 // SPDX-License-Identifier: MIT
 //

@@ -101,13 +101,13 @@ static void section( const char* name )
 
 static fixVec3 V( float x, float y, float z )
 {
-	fixVec3 v = { FIX( x ), FIX( y ), FIX( z ) };
+	fixVec3 v = { fixFromFloat( x ), fixFromFloat( y ), fixFromFloat( z ) };
 	return v;
 }
 
 static fixQuat Q( fixVec3 axis, float radians )
 {
-	return fixMakeQuatFromAxisAngle( fixNormalize( axis ), FIX( radians ) );
+	return fixMakeQuatFromAxisAngle( fixNormalize( axis ), fixFromFloat( radians ) );
 }
 
 static bool VecEq( fixVec3 a, fixVec3 b )

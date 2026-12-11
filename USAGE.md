@@ -300,7 +300,7 @@ delayed, and invisible until scale.
 
 | name | value |
 |---|---|
-| `FIX( x )` | compile-time literal, rounds to nearest — works in static initializers |
+| `FIX( x )` | compile-time constant, rounds to nearest — works in static initializers; a variable or parameter does not compile (use `fixFromDouble` at a boundary), nor does \|x\| at or past 2^47, an infinity, NaN or a long double; needs `FLT_EVAL_METHOD == 0` and, in C++, C++11. In C under strict floating point (gcc `-frounding-math`; clang `FENV_ACCESS ON`, `-frounding-math`, `-ffp-model=strict`) see fixed.h |
 | `FIX_FRACTION_BITS` | 16 |
 | `FIX_ONE` | 1.0 (65536) |
 | `FIX_HALF` | 0.5 (32768) |

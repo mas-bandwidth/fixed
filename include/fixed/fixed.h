@@ -52,10 +52,123 @@ typedef int64_t fixed_t;
 /// Negative saturation value
 #define FIX_MIN ( -INT64_MAX )
 
-/// Convert a numeric literal to fixed point at compile time, e.g. FIX( 1.5f ).
-/// Works in static initializers. Rounds to nearest.
-#define FIX( x )                                                                                                              \
+/// The rounding FIX does, with no check that x is a constant. Not for use outside this header:
+/// FIX is the public spelling, and fixFromDouble the run-time one.
+#define FIX_CONSTANT_VALUE_( x )                                                                                              \
 	( (fixed_t)( (double)( x ) * (double)FIX_ONE + ( (double)( x ) >= 0.0 ? 0.5 : -0.5 ) ) )
+
+/// FIX's range: |x| below 2^47, so x * 2^16 fits a fixed_t and never reaches INT64_MIN (reserved).
+#define FIX_CONSTANT_LIMIT_ 140737488355328.0
+
+// FIX's rounding happens in double, and is pinned in test/fix_literal_table.h. Where the compiler
+// evaluates double arithmetic in a wider type (FLT_EVAL_METHOD != 0: x87 without SSE, or clang's
+// -ffp-eval-method=extended) the + 0.5 can round differently and the pins, and fixFromDouble's
+// results, no longer hold. FIX_ALLOW_EXCESS_PRECISION builds anyway, with no such promise.
+#include <float.h>
+#if defined( FLT_EVAL_METHOD ) && FLT_EVAL_METHOD != 0 && !defined( FIX_ALLOW_EXCESS_PRECISION )
+	#error "fixed needs FLT_EVAL_METHOD == 0 (use SSE2 on 32-bit x86): double rounding must match every other platform"
+#endif
+
+/// Convert a numeric constant to fixed point at compile time, e.g. FIX( 1.5f ).
+/// Works in static initializers. Rounds to nearest: x * 2^16 + 0.5 (or - 0.5) in double,
+/// truncated toward zero, which every compiler with FLT_EVAL_METHOD == 0 folds the same way
+/// (checked above; test/fix_literal_test.c pins the table, including the cases where the + 0.5
+/// itself rounds).
+///
+/// x MUST be a constant the compiler evaluates while compiling: a double, float or integer
+/// constant expression, with |x| below 2^47 (FIX( 1e30 ), infinities and NaN do not compile). A
+/// variable or a parameter does not compile; the run-time conversion is the boundary helper
+/// fixFromDouble (or fixFromFloat). No long double: its value differs between platforms (an
+/// L-suffixed constant rounds differently on arm64 and x86-64), so C on gcc and clang and every
+/// C++ compiler refuse one; plain MSVC's long double is a double. The check is on the type, so a
+/// cast hides one: FIX( (double)0.1L ) compiles, and its value is the long double rounded to
+/// double, which can differ between x86-64 (80-bit) and arm64 (128-bit on Linux, 64-bit on Apple)
+/// by double rounding. Never write an L suffix inside FIX. How each compiler is held:
+///
+/// - C++11 and later (every compiler): the value is a template argument, which must be a constant
+///   expression, and a constexpr check refuses long double and an out-of-range value. A constexpr
+///   double is accepted and a const one refused, except by plain MSVC, which takes a const double
+///   with a constant initializer as a constant expression (it is still folded at compile time,
+///   as the template argument). C++98 is not supported.
+/// - C on gcc and clang (and clang-cl): _Static_asserts on __builtin_constant_p( x ), the type
+///   and the range. gcc and clang may also accept a const-qualified object whose value they can
+///   fold (gcc at -O1 and above only), and gcc accepts what it folds itself, such as sin( 1.0 ).
+///   clang also accepts a compound literal, FIX( (double){ 1.5 } ), and at -O0 evaluates it at
+///   run time (gcc refuses it); no cheap check tells it from a constant, so do not write one.
+///   A plain variable or a parameter is refused at every level. The anonymous struct makes gcc's
+///   -Wc++-compat warn at every use.
+/// - C on plain MSVC: the value and range checks are a constant array bound, which MSVC's C
+///   compiler requires to be a compile-time constant (C2057 otherwise; C2118 out of range).
+/// - Any other C compiler: no check; FIX is the plain rounding.
+///
+/// Strict floating point changes this in C. gcc's -frounding-math refuses an inexact constant
+/// such as FIX( 1.0 / 3.0 ) (it will not fold it), so write the value or use fixFromDouble. clang
+/// under #pragma STDC FENV_ACCESS ON, -frounding-math or -ffp-model=strict may still compile
+/// FIX( 0.1 ) in a function body but evaluate it at run time, in the current rounding mode: in
+/// those modes FIX is not a compile-time guarantee there; use it in static initializers or with
+/// exactly representable values.
+///
+/// test/fix_literal_reject.c builds each refusal and CTest requires each build to fail.
+#if defined( __cplusplus )
+extern "C++"
+{
+	template <fixed_t V> struct fixConstant_
+	{
+		static constexpr fixed_t value = V;
+	};
+
+	template <class T> struct fixConstantIsLongDouble_
+	{
+		static constexpr bool value = false;
+	};
+
+	template <> struct fixConstantIsLongDouble_<long double>
+	{
+		static constexpr bool value = true;
+	};
+
+	// Not constexpr: reaching it in a constant expression is the error an out-of-range FIX gives.
+	inline double fixConstantOutOfRange_( double x )
+	{
+		return x;
+	}
+
+	template <class T> constexpr double fixConstantArg_( T x )
+	{
+		static_assert( !fixConstantIsLongDouble_<T>::value, "FIX( x ) takes a double, float or integer constant, not long double" );
+		return ( (double)x < FIX_CONSTANT_LIMIT_ && (double)x > -FIX_CONSTANT_LIMIT_ ) ? (double)x : fixConstantOutOfRange_( (double)x );
+	}
+}
+	#define FIX( x ) ( (fixed_t)fixConstant_<FIX_CONSTANT_VALUE_( fixConstantArg_( x ) )>::value )
+#elif defined( __GNUC__ ) || defined( __clang__ )
+	// The range check compares doubles, which -Wpedantic calls a GNU extension in a
+	// _Static_assert: it is one, on the compilers this branch is for, so that warning is off there.
+	#if defined( __clang__ )
+		#define FIX_CONSTANT_RANGE_PUSH_                                                                                      \
+			_Pragma( "clang diagnostic push" ) _Pragma( "clang diagnostic ignored \"-Wgnu-folding-constant\"" )
+		#define FIX_CONSTANT_RANGE_POP_ _Pragma( "clang diagnostic pop" )
+	#else
+		#define FIX_CONSTANT_RANGE_PUSH_ _Pragma( "GCC diagnostic push" ) _Pragma( "GCC diagnostic ignored \"-Wpedantic\"" )
+		#define FIX_CONSTANT_RANGE_POP_ _Pragma( "GCC diagnostic pop" )
+	#endif
+	#define FIX( x )                                                                                                          \
+		( FIX_CONSTANT_VALUE_( x ) +                                                                                          \
+		  (fixed_t)( 0 * sizeof( struct {                                                                                     \
+			  _Static_assert( __builtin_constant_p( x ), "FIX( x ) needs a compile-time constant: use fixFromDouble at run time" ); \
+			  _Static_assert( _Generic( ( x ), long double: 0, default: 1 ),                                                \
+							  "FIX( x ) takes a double, float or integer constant, not long double" );                        \
+			  FIX_CONSTANT_RANGE_PUSH_ _Static_assert( __builtin_constant_p( x ) && (double)( x ) < FIX_CONSTANT_LIMIT_ &&   \
+														   (double)( x ) > -FIX_CONSTANT_LIMIT_,                            \
+													   "FIX( x ) is out of range: |x| must be below 2^47" );               \
+			  FIX_CONSTANT_RANGE_POP_ int fixConstant_;                                                                     \
+		  } ) ) )
+#elif defined( _MSC_VER )
+	#define FIX( x )                                                                                                          \
+		( FIX_CONSTANT_VALUE_( x ) +                                                                                          \
+		  (fixed_t)( 0 * sizeof( char[( (double)( x ) < FIX_CONSTANT_LIMIT_ && (double)( x ) > -FIX_CONSTANT_LIMIT_ ) ? 1 : -1] ) ) )
+#else
+	#define FIX( x ) FIX_CONSTANT_VALUE_( x )
+#endif
 
 /// Left shift that is well defined for negative values (two's complement wrap).
 /// C makes shifting a negative value undefined; routing through unsigned keeps

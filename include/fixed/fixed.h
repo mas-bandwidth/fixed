@@ -390,91 +390,119 @@ FIX_ALWAYS_INLINE fixed_t fixMulDiv( fixed_t a, fixed_t b, fixed_t c )
 	return (fixed_t)fixInt128ToI64( q );
 }
 
-// The seed for the exact integer square root below. gcc and clang compile
-// __builtin_sqrt to the hardware instruction; plain MSVC has no such builtin and uses
-// <math.h>'s sqrt. Either spelling is only a STARTING POINT -- the repair loops that
-// follow drive the result to the exact integer floor from any nearby seed -- so the
-// choice cannot move a bit of output, and the frozen determinism hashes hold that.
-// Internal to this header; not part of the overridable macro set in base.h.
-#if defined( _MSC_VER ) && !defined( __clang__ )
-	#include <math.h>
-	#define FIX_SQRT_SEED( x ) sqrt( x )
+// The exact integer square root below is integer only: no floating-point instruction, no libm,
+// the same instructions' worth of arithmetic on every compiler and both 128-bit backends.
+//
+// Leading zero count of a NONZERO 64-bit value, for the square root's normalization. gcc and
+// clang (clang-cl too) take the integer instruction; plain MSVC writes it out. Internal.
+FIX_ALWAYS_INLINE int fixSqrtLeadingZeros64( uint64_t x )
+{
+#if defined( __GNUC__ ) || defined( __clang__ )
+	return __builtin_clzll( x );
 #else
-	#define FIX_SQRT_SEED( x ) __builtin_sqrt( x )
+	int n = 0;
+	if ( ( x >> 32 ) == 0 ) { n += 32; x <<= 32; }
+	if ( ( x >> 48 ) == 0 ) { n += 16; x <<= 16; }
+	if ( ( x >> 56 ) == 0 ) { n += 8; x <<= 8; }
+	if ( ( x >> 60 ) == 0 ) { n += 4; x <<= 4; }
+	if ( ( x >> 62 ) == 0 ) { n += 2; x <<= 2; }
+	if ( ( x >> 63 ) == 0 ) { n += 1; }
+	return n;
 #endif
+}
 
-/// Exact integer square root of an unsigned 128 bit value (helper for fixSqrt).
+// floor( sqrt( x ) ) for a normalized x in [2^62, 2^64); the root is in [2^31, 2^32). Internal.
+//
+// Seed: the top eight bits of x (64..255) index a table of floor( sqrt( ( i + 1/2 ) * 2^24 ) ),
+// so seed << 16 is sqrt( x ) to a relative error under 2^-8. Two integer Newton steps
+// r = ( r + x / r ) / 2 take that to under 2^-34 (each step squares it, halved): under one
+// unit of the root. Every integer Newton step from any r > 0 lands at or above floor( sqrt( x ) )
+// (floor( ( r + floor( x / r ) ) / 2 ) == floor( ( r + x / r ) / 2 ) >= floor( sqrt( x ) ) by
+// AM-GM), and clamping to 2^32 - 1, the largest possible root, keeps that. So the root is r or
+// r - 1 and the one downward repair, on a square that fits 64 bits, makes it exact.
+FIX_ALWAYS_INLINE uint64_t fixISqrtNormalized64( uint64_t x )
+{
+	static const uint16_t seed[192] = {
+		32895, 33149, 33401, 33652, 33900, 34146, 34391, 34634, 34876, 35115, 35353, 35590,
+		35825, 36058, 36290, 36521, 36750, 36977, 37203, 37428, 37652, 37874, 38095, 38314,
+		38532, 38749, 38965, 39180, 39394, 39606, 39817, 40027, 40236, 40444, 40651, 40857,
+		41062, 41266, 41468, 41670, 41871, 42071, 42270, 42468, 42665, 42861, 43056, 43251,
+		43444, 43637, 43829, 44020, 44210, 44399, 44588, 44775, 44962, 45148, 45334, 45519,
+		45702, 45886, 46068, 46250, 46431, 46611, 46791, 46970, 47148, 47326, 47503, 47679,
+		47854, 48029, 48204, 48377, 48550, 48723, 48895, 49066, 49237, 49407, 49576, 49745,
+		49914, 50081, 50249, 50415, 50581, 50747, 50912, 51076, 51240, 51404, 51567, 51729,
+		51891, 52053, 52213, 52374, 52534, 52693, 52852, 53011, 53169, 53326, 53483, 53640,
+		53796, 53952, 54107, 54262, 54416, 54570, 54724, 54877, 55029, 55182, 55333, 55485,
+		55636, 55786, 55937, 56086, 56236, 56385, 56533, 56681, 56829, 56977, 57124, 57270,
+		57417, 57563, 57708, 57853, 57998, 58143, 58287, 58430, 58574, 58717, 58859, 59002,
+		59144, 59285, 59427, 59568, 59708, 59849, 59989, 60128, 60268, 60407, 60546, 60684,
+		60822, 60960, 61097, 61234, 61371, 61508, 61644, 61780, 61916, 62051, 62186, 62321,
+		62455, 62589, 62723, 62857, 62990, 63123, 63256, 63388, 63521, 63652, 63784, 63915,
+		64047, 64177, 64308, 64438, 64568, 64698, 64828, 64957, 65086, 65215, 65343, 65471,
+	};
+	uint64_t r = (uint64_t)seed[( x >> 56 ) - 64] << 16;
+	r = ( r + x / r ) >> 1;
+	r = ( r + x / r ) >> 1;
+	if ( r > 0xFFFFFFFFu )
+	{
+		r = 0xFFFFFFFFu;
+	}
+	while ( r * r > x )
+	{
+		r -= 1;
+	}
+	return r;
+}
+
+/// Exact integer square root of an unsigned 128 bit value: floor( sqrt( hi * 2^64 + lo ) ).
+/// Integer only (the helper for fixSqrt and the vector lengths).
+///
+/// The input is shifted left by an even amount 2k so its top two bits are not both zero; the
+/// root of the shifted value, shifted right by k, is the root of the input (floor( floor( y ) /
+/// 2^k ) == floor( y / 2^k )). A 64-bit input stops at the 32-bit root of fixISqrtNormalized64.
+/// A wider one takes that root r1 of the top 64 bits m1 and one Newton step from s = r1 * 2^32:
+/// r = floor( ( s + m / s ) / 2 ) = s + floor( ( m - s^2 ) / ( 2s ) ), formed in 64 bits as
+/// ( ( m1 - r1^2 ) * 2^31 + ( low >> 33 ) ) / r1, exactly. It is at or above the root (as
+/// above), and since 0 <= sqrt( m ) - s < 2^32 and s >= 2^63, Newton's error
+/// ( sqrt( m ) - s )^2 / ( 2s ) is under one unit: the root is r or r - 1, and one 128-bit
+/// square decides.
 FIX_ALWAYS_INLINE uint64_t fixISqrt128High( uint64_t hi, uint64_t lo )
 {
-	// Up to 104 input bits the double seed has at most a few raw units of
-	// error and fits uint64_t. Repair against the full integer input, exactly
-	// as in the 64-bit arm. Lifted vector/quaternion norms land in this range.
-	if ( hi != 0 && hi < ( UINT64_C( 1 ) << 40 ) )
-	{
-		fixUInt128 n = fixUInt128Make( hi, lo );
-		uint64_t r = (uint64_t)FIX_SQRT_SEED( (double)hi * 18446744073709551616.0 + (double)lo );
-		while ( fixUInt128Gt( fixUInt128MulU64( r, r ), n ) ) { --r; }
-		while ( fixUInt128Le( fixUInt128MulU64( r + 1, r + 1 ), n ) ) { ++r; }
-		return r;
-	}
-
 	if ( hi == 0 )
 	{
-		// Common case: 64 bit input. Seed with the hardware double sqrt (an exact,
-		// correctly rounded IEEE operation) and repair to the exact integer floor.
-		// The result is exact on every platform, so determinism is preserved.
 		if ( lo == 0 )
 		{
 			return 0;
 		}
-
-		uint64_t r = (uint64_t)FIX_SQRT_SEED( (double)lo );
-		if ( r > 0xFFFFFFFFu )
-		{
-			r = 0xFFFFFFFFu;
-		}
-		// r <= UINT32_MAX, so its square fits uint64_t. After the downward
-		// repair, lo-r*r is nonnegative. The next square is <= lo exactly
-		// when that remainder exceeds 2*r; this avoids forming (r+1)^2,
-		// which would overflow at r == UINT32_MAX. At that endpoint the
-		// remainder is at most 2*r, so the upward repair cannot overflow r.
-		while ( r * r > lo )
-		{
-			r -= 1;
-		}
-		while ( lo - r * r > 2 * r )
-		{
-			r += 1;
-		}
-		return r;
+		const int shift = fixSqrtLeadingZeros64( lo ) & ~1;
+		return fixISqrtNormalized64( lo << shift ) >> ( shift >> 1 );
 	}
 
-	// Rare 128 bit case: restoring shift-subtract square root
-	fixUInt128 n = fixUInt128Make( hi, lo );
-	fixUInt128 x = n;
-	fixUInt128 c = FIX_UINT128_ZERO;
-	fixUInt128 d = fixUInt128Shl( fixUInt128FromU64( 1 ), 126 );
-	while ( fixUInt128Gt( d, n ) )
+	const int shift = fixSqrtLeadingZeros64( hi ) & ~1;
+	uint64_t mh = hi;
+	uint64_t ml = lo;
+	if ( shift != 0 )
 	{
-		d = fixUInt128Shr( d, 2 );
+		mh = ( hi << shift ) | ( lo >> ( 64 - shift ) );
+		ml = lo << shift;
 	}
 
-	while ( !fixUInt128Eq( d, FIX_UINT128_ZERO ) )
+	const uint64_t r1 = fixISqrtNormalized64( mh );
+	// m1 - r1^2 <= 2 * r1 < 2^33, so the shifted remainder and the numerator fit 64 bits.
+	const uint64_t remainder = mh - r1 * r1;
+	uint64_t q = ( ( remainder << 31 ) | ( ml >> 33 ) ) / r1;
+	// The root is below ( r1 + 1 ) * 2^32 (m1 < ( r1 + 1 )^2), so capping q keeps r at or above
+	// it and keeps r1 * 2^32 + q inside 64 bits.
+	if ( q > 0xFFFFFFFFu )
 	{
-		fixUInt128 cd = fixUInt128Add( c, d );
-		if ( fixUInt128Ge( x, cd ) )
-		{
-			x = fixUInt128Sub( x, cd );
-			c = fixUInt128Add( fixUInt128Shr( c, 1 ), d );
-		}
-		else
-		{
-			c = fixUInt128Shr( c, 1 );
-		}
-		d = fixUInt128Shr( d, 2 );
+		q = 0xFFFFFFFFu;
 	}
-
-	return fixUInt128Lo( c );
+	uint64_t r = ( r1 << 32 ) + q;
+	if ( fixUInt128Gt( fixUInt128MulU64( r, r ), fixUInt128Make( mh, ml ) ) )
+	{
+		r -= 1;
+	}
+	return r >> ( shift >> 1 );
 }
 
 /// Fixed-point square root. Exact (round toward zero). Negative inputs return 0.

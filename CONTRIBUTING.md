@@ -60,20 +60,7 @@ compiler, and architecture. That constraint decides most questions here:
    operations. Please do not mass-reformat files you are not otherwise changing, because
    it buries the real change.
 
-## Contributor Assignment Agreement
-
-Before your first contribution can be merged you need to sign the
-[Contributor Assignment Agreement](https://github.com/mas-bandwidth/.github/blob/main/CAA.md).
-A bot posts the link on your first pull request. Signing is one comment, it takes a
-minute, and it covers everything you contribute to any Más Bandwidth repository after
-that.
-
-Read it before you sign. It is a copyright assignment, a stronger grant than the license a
-CLA usually asks for: you assign copyright in your contribution to Más Bandwidth LLC, and
-you get back a perpetual license to use your own work for any purpose. We ask for it so
-these libraries can be relicensed in future without tracking down every past contributor
-for permission. If your contribution includes third-party material, identify it when you
-submit; that material stays under its own license.
+## License
 
 The library is offered under MIT, and the box3d-derived material stays MIT in every case.
 See [NOTICE](NOTICE) for the provenance and the current licensing position.

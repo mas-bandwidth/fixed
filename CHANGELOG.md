@@ -1,5 +1,14 @@
 # nova-tools changelog
 
+## Unreleased
+
+- fixISqrt128High, under fixSqrt and every vector and quaternion length, is integer only: a
+  leading-zero normalization, a chord-table seed, one integer Newton step and a single exact
+  repair replace the hardware double square root, and the FIX_SQRT_SEED macro is gone. Every
+  result is bit-identical to the seeded version (frozen hashes unchanged; a differential sweep
+  in test/isqrt_sweep.c). Inputs wider than 104 bits no longer take the 64-step restoring
+  loop. The new isqrt test pins the floor contract and a hash of the earlier results.
+
 ## v1.6.0 — 2026-11-27
 
 Cut from d537f4e9c9ef2061734a28cd1c0aaf66900c1646. 5 pull requests since v1.5.0.

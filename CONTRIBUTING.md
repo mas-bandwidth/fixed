@@ -19,11 +19,10 @@ This library exists so the same inputs produce the same bits on every platform,
 compiler, and architecture. That constraint decides most questions here:
 
 - No floating point in anything that computes a result. `float` and `double` appear only
-  at the boundaries, in the conversion helpers marked for rendering, logging, and
-  tooling, and in one place inside `fixISqrt128High` where a hardware `sqrt` seeds an
-  integer loop that repairs the answer to the exact floor. That is the bar for any new
-  use: exactly repaired, or not in the result path at all. `libm` is not used by the
-  library; the tests link it only as an accuracy oracle.
+  at the boundaries: the conversion helpers marked for rendering, logging, and tooling,
+  and `FIX( x )`, which the compiler folds to an integer while compiling. The square
+  roots are integer only too. `libm` is not used by the library; the tests link it only
+  as an accuracy oracle.
 - No undefined behavior. Signed overflow and negative shifts that happen to agree today
   diverge on the next compiler, so the library and its tests are kept UB-free and CI
   enforces it under UBSan.

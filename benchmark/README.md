@@ -142,3 +142,45 @@ There is no claim of a whole-simulation speedup or zero regression on every
 compiler, CPU, and input distribution. Measure a consuming application's workload
 before choosing a frame-time budget from these numbers. CI compiles the benchmark
 on all supported toolchains but does not enforce timing thresholds.
+
+## December 2026: integer-only square root
+
+`fixISqrt128High` no longer seeds from a hardware double square root. It normalizes the input
+by an even leading-zero shift, seeds a 32-bit root from a chord of a 193-entry integer table,
+takes one integer Newton step (one 64-bit divide) and one exact repair; inputs past 64 bits
+take one more Newton step from that root (a second divide) and one 128-bit repair. Every result
+is bit-identical to the seeded version: `test/isqrt_sweep.c` holds the seeded function as a
+test-only reference and compares the two over random, edge, exhaustive and boundary inputs.
+
+AMD Ryzen 7 255 (Zen 5), Linux, gcc 15.2.0 and clang 21.1.8, `-O3 -g -DNDEBUG
+-ffp-contract=off`, the same benchmark source built against the parent commit and this one,
+five alternating runs, seed 42, five million calls per operation (500,000 emulated), each
+process pinned to one core. Medians, ns per call; every checksum agrees before and after. The
+rows not listed (multiply, validity, AABB, quantization, time) are controls and moved by under
+1%.
+
+| Operation | gcc native | gcc emulated | clang native | clang emulated |
+| --- | ---: | ---: | ---: | ---: |
+| Normalize vector | 6.719 -> 10.773 | 13.224 -> 15.536 | 8.381 -> 11.981 | 19.206 -> 18.816 |
+| Length and normalize | 4.398 -> 6.520 | 7.612 -> 8.762 | 6.400 -> 6.750 | 9.844 -> 9.456 |
+| Normalize quaternion | 5.777 -> 7.927 | 9.698 -> 10.826 | 7.508 -> 7.400 | 13.008 -> 12.788 |
+| Quaternion and swing angles | 28.342 -> 30.289 | 58.614 -> 62.720 | 42.522 -> 40.226 | 67.660 -> 67.112 |
+| Scalar square root | 2.016 -> 2.811 | 2.032 -> 2.808 | 3.156 -> 3.006 | 3.164 -> 2.972 |
+| Vector length | 2.577 -> 3.786 | 6.494 -> 7.040 | 4.719 -> 4.725 | 8.604 -> 8.748 |
+| Raw 64-bit-input root | 1.829 -> 2.322 | 1.834 -> 2.318 | 2.557 -> 2.440 | 2.558 -> 2.436 |
+
+By input width (`isqrt_sweep bench 5000000 42`, both functions in one binary, native 128-bit,
+seeded -> integer):
+
+| Input | gcc | clang |
+| --- | ---: | ---: |
+| 64 bits | 1.877 -> 2.210 | 2.661 -> 2.412 |
+| 65..104 bits | 4.570 -> 4.748 | 3.164 -> 4.707 |
+| 105..128 bits | 177.506 -> 4.752 | 184.933 -> 4.709 |
+| `fixSqrt` of a `fixed_t` | 3.567 -> 3.477 | 3.702 -> 3.733 |
+
+The integer root costs a second long-latency operation where the seed had one hardware square
+root, which shows most where a normalize waits on the length. Inputs past 104 bits, which took
+the restoring loop before, are about 37 times faster. A division-free variant (a second chord
+table for the inverse root in place of the divide) was measured and was slower on this core,
+where a 64-bit divide is cheaper than the three dependent multiplies that replace it.

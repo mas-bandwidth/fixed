@@ -87,9 +87,8 @@ if (FIX_COMPILER_HAS_INT128)
     target_compile_definitions(fixed_emulated PUBLIC FIX_FORCE_EMULATED_INT128)
 endif()
 
-# gcc keeps a libm sqrt() call as the errno fallback for __builtin_sqrt (used
-# by the fixSqrt seed), so consumers need -lm on Linux. PUBLIC propagates it
-# to every test; harmless on macOS.
+# The library itself calls nothing in libm. Several tests use it as an accuracy oracle,
+# and PUBLIC propagates it to them; harmless on macOS.
 if (NOT WIN32)
     target_link_libraries(fixed PUBLIC m)
     if (TARGET fixed_emulated)
@@ -135,6 +134,20 @@ target_link_libraries(fixed_turn_negative_control PRIVATE fixed)
 target_compile_definitions(fixed_turn_negative_control PRIVATE FIXED_NEGATIVE_CONTROL)
 add_test(NAME turn_negative_control COMMAND fixed_turn_negative_control)
 set_tests_properties(turn_negative_control PROPERTIES WILL_FAIL TRUE)
+
+# fixISqrt128High, the integer square root under fixSqrt and every length: the exact floor,
+# against fixed_turn.h's bit-by-bit root and a hash frozen from the earlier double-seeded
+# implementation. Its negative control adds one to every root of an input at or above 2^96
+# and MUST fail.
+add_executable(fixed_isqrt_test test/isqrt_test.c)
+target_link_libraries(fixed_isqrt_test PRIVATE fixed)
+add_test(NAME isqrt COMMAND fixed_isqrt_test)
+
+add_executable(fixed_isqrt_negative_control test/isqrt_test.c)
+target_link_libraries(fixed_isqrt_negative_control PRIVATE fixed)
+target_compile_definitions(fixed_isqrt_negative_control PRIVATE FIXED_NEGATIVE_CONTROL)
+add_test(NAME isqrt_negative_control COMMAND fixed_isqrt_negative_control)
+set_tests_properties(isqrt_negative_control PROPERTIES WILL_FAIL TRUE)
 
 # FIX( x ) FOLDS EVERY CONSTANT THE SAME WAY ON EVERY COMPILER WITH FLT_EVAL_METHOD == 0 (fixed.h
 # refuses the others): the pinned table of test/fix_literal_table.h, as a C static initializer and
@@ -389,6 +402,10 @@ option(FIX_BUILD_BENCHMARKS "Build the numerical public-API microbenchmarks" OFF
 if (FIX_BUILD_BENCHMARKS)
     add_executable(fixed_numerical_bench benchmark/numerical_bench.c)
     target_link_libraries(fixed_numerical_bench PRIVATE fixed)
+    # The square-root sweep and timing against the earlier double-seeded root (test-only
+    # reference); not a CTest entry. See test/isqrt_sweep.c.
+    add_executable(fixed_isqrt_sweep test/isqrt_sweep.c)
+    target_link_libraries(fixed_isqrt_sweep PRIVATE fixed)
 endif()
 
 # THE EMULATED ARM OF THE WHOLE SUITE. Same sources, same frozen hashes, 128-bit
@@ -401,7 +418,7 @@ if (TARGET fixed_emulated)
     # inverse_envelope is in this list for a specific reason: the 256-bit layer the wide
     # arm runs on is written entirely in the fixUInt128 vocabulary, so an emulated build
     # is the only thing that checks the emulated 256-bit arithmetic at all.
-    foreach(suite determinism transcendental wide_time wide_arith exhaustive aabb port_equality int128 geometry inverse_envelope int256_division numerical_regression unsigned_negation turn)
+    foreach(suite determinism transcendental wide_time wide_arith exhaustive aabb port_equality int128 geometry inverse_envelope int256_division numerical_regression unsigned_negation turn isqrt)
         add_executable(fixed_${suite}_emulated_test test/${suite}_test.c)
         target_link_libraries(fixed_${suite}_emulated_test PRIVATE fixed_emulated)
         if (NOT WIN32)

@@ -318,6 +318,23 @@ target_compile_definitions(fixed_int256_division_negative_control PRIVATE FIX_IN
 add_test(NAME int256_division_negative_control COMMAND fixed_int256_division_negative_control)
 set_tests_properties(int256_division_negative_control PROPERTIES WILL_FAIL TRUE)
 
+# THE 64-BIT PATHS that WebAssembly takes for small operands, against the 128-bit formulas.
+add_executable(fixed_narrow_path_test test/narrow_path_test.c)
+target_link_libraries(fixed_narrow_path_test PRIVATE fixed)
+add_test(NAME narrow_path COMMAND fixed_narrow_path_test)
+add_executable(fixed_narrow_path_saturated_test test/narrow_path_test.c src/fixed_math.c src/fixed_vec.c)
+target_include_directories(fixed_narrow_path_saturated_test PRIVATE include)
+target_compile_definitions(fixed_narrow_path_saturated_test PRIVATE FIX_SATURATE)
+if (NOT WIN32)
+    target_link_libraries(fixed_narrow_path_saturated_test PRIVATE m)
+endif()
+add_test(NAME narrow_path_saturated COMMAND fixed_narrow_path_saturated_test)
+add_executable(fixed_narrow_path_negative_control test/narrow_path_test.c)
+target_link_libraries(fixed_narrow_path_negative_control PRIVATE fixed)
+target_compile_definitions(fixed_narrow_path_negative_control PRIVATE NARROW_PATH_NEGATIVE_CONTROL)
+add_test(NAME narrow_path_negative_control COMMAND fixed_narrow_path_negative_control)
+set_tests_properties(narrow_path_negative_control PROPERTIES WILL_FAIL TRUE)
+
 # THE SCALE ENVELOPE of the 3x3 inverse and solve. Every other suite here asks whether a
 # function is right; this one asks over what range of inputs it is right, because the
 # inverse is the one operation whose correctness is a function of magnitude. Its oracle is
@@ -418,7 +435,7 @@ if (TARGET fixed_emulated)
     # inverse_envelope is in this list for a specific reason: the 256-bit layer the wide
     # arm runs on is written entirely in the fixUInt128 vocabulary, so an emulated build
     # is the only thing that checks the emulated 256-bit arithmetic at all.
-    foreach(suite determinism transcendental wide_time wide_arith exhaustive aabb port_equality int128 geometry inverse_envelope int256_division numerical_regression unsigned_negation turn isqrt)
+    foreach(suite determinism transcendental wide_time wide_arith exhaustive aabb port_equality int128 geometry inverse_envelope int256_division numerical_regression unsigned_negation turn isqrt narrow_path)
         add_executable(fixed_${suite}_emulated_test test/${suite}_test.c)
         target_link_libraries(fixed_${suite}_emulated_test PRIVATE fixed_emulated)
         if (NOT WIN32)

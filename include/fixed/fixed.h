@@ -314,6 +314,15 @@ FIX_ALWAYS_INLINE fixInt128 fixInt128Div( fixInt128 a, fixInt128 b )
 /// on, and duplicating it would buy nothing.
 FIX_ALWAYS_INLINE fixed_t fixMul( fixed_t a, fixed_t b )
 {
+#if defined( __wasm__ )
+	// WebAssembly has no 64x64 to 128 multiply: the product below is a library call. When both
+	// operands fit in 32 bits (nearly always) so does the product in 64, and one i64.mul gives
+	// the same bits. Nothing in this range saturates.
+	if ( a == (int32_t)a && b == (int32_t)b )
+	{
+		return ( a * b + FIX_HALF ) >> FIX_FRACTION_BITS;
+	}
+#endif
 	// Round half up, then shift out the fraction bits (arithmetic shift)
 #if FIX_INT128_EMULATED
 	fixInt128 product = fixInt128MulI64( a, b );

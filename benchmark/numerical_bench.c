@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 // Optimized public-API microbenchmarks. Inputs are prepared outside the timed loops.
 // Run identical binaries' workloads repeatedly; compare medians, not a single sample.
+#include "fixed/fixed_math.h"
 #include "fixed/fixed_vec.h"
 #include "fixed/fixed_wide.h"
 #include "fixed/fixed_time.h"
@@ -74,6 +75,10 @@ KERNEL(time_narrow, sum += (uint64_t)fixTimeToFixed(fixShiftLeft(vectors[i].x, 2
 KERNEL(scalar_sqrt, sum += (uint64_t)fixSqrt(fixAbs(vectors[i].x)))
 KERNEL(vector_length, sum += (uint64_t)fixLength(vectors[i]))
 KERNEL(isqrt_u64, sum += fixISqrt128High(0, rootInputs[i]))
+KERNEL(dot, sum += (uint64_t)fixDot(vectors[i], vectors[(i + 1) & (COUNT - 1)]))
+KERNEL(quaternion_multiply, fixQuat r = fixMulQuat(quats[i], quats[(i + 1) & (COUNT - 1)]);
+	sum += (uint64_t)r.v.x + (uint64_t)r.v.y + (uint64_t)r.v.z + (uint64_t)r.s)
+KERNEL(normalize_component30, sum += (uint64_t)fixNormalizeComponent30(vectors[i].x, (uint64_t)fixAbs(vectors[i].x) + 65536))
 
 int main(int argc, char** argv)
 {
@@ -85,7 +90,9 @@ int main(int argc, char** argv)
 		{ "quaternion_normalize", quaternion_normalize }, { "angles", angles }, { "validity", validity },
 		{ "aabb_transform", aabb_transform }, { "aabb_center_extents", aabb_center_extents },
 		{ "quantize_clamped", quantize_clamped }, { "time_narrow", time_narrow },
-		{ "scalar_sqrt", scalar_sqrt }, { "vector_length", vector_length }, { "isqrt_u64", isqrt_u64 }
+		{ "scalar_sqrt", scalar_sqrt }, { "vector_length", vector_length }, { "isqrt_u64", isqrt_u64 },
+		{ "dot", dot }, { "quaternion_multiply", quaternion_multiply },
+		{ "normalize_component30", normalize_component30 }
 	};
 	printf("operation,ns_per_call,checksum\n");
 	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)

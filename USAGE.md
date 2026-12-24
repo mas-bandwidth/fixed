@@ -119,6 +119,11 @@ pair of two 64-bit lanes defined in `include/fixed/fixed_int128.h`. Both arms as
 same frozen determinism hashes in CI, so "the emulation is bit-identical to native" is a
 checked guarantee rather than a claim.
 
+**On WebAssembly** the compiler has `__int128`, but the machine has no 128-bit multiply or
+divide, so each is a library call. There `fixMul`, the dot products, the quaternion products
+and `fixNormalizeComponent30` stay in 64 bits when their operands are small enough, as unit
+quaternions and most lengths are, and return the same bits (`test/narrow_path_test.c`).
+
 The consequence for your code: **every 128-bit operation has a named function, and
 portable consumer code should not write a bare 128-bit operator.**
 

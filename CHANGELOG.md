@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- WebAssembly: fixMul, the dot products, the quaternion products and fixNormalizeComponent30
+  stay in 64 bits when their operands are small enough, as unit quaternions and most lengths
+  are. WebAssembly has no 128-bit multiply or divide, so each was a library call. Every result
+  is bit-identical (the new narrow_path test); other targets compile the same code as before.
 - fixISqrt128High, under fixSqrt and every vector and quaternion length, is integer only: a
   leading-zero normalization, a chord-table seed, one integer Newton step and a single exact
   repair replace the hardware double square root, and the FIX_SQRT_SEED macro is gone. Every

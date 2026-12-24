@@ -2,16 +2,21 @@
 
 ## Unreleased
 
+- FIX_REQUIRE_CONSTANT: define it for your build and FIX( x ) compiles only for a compile-time
+  constant, in C and C++, so no floating point reaches a running program through it. Without it
+  FIX is what it was in v1.6.0. The values are the same in both.
+- fixed_turn.h: angles as turns, sine and cosine in Q2.62, and exact integer square roots.
 - WebAssembly: fixMul, the dot products, the quaternion products and fixNormalizeComponent30
   stay in 64 bits when their operands are small enough, as unit quaternions and most lengths
   are. WebAssembly has no 128-bit multiply or divide, so each was a library call. Every result
   is bit-identical (the new narrow_path test); other targets compile the same code as before.
 - fixISqrt128High, under fixSqrt and every vector and quaternion length, is integer only: a
   leading-zero normalization, a chord-table seed, one integer Newton step and a single exact
-  repair replace the hardware double square root, and the FIX_SQRT_SEED macro is gone. Every
-  result is bit-identical to the seeded version (frozen hashes unchanged; a differential sweep
-  in test/isqrt_sweep.c). Inputs wider than 104 bits no longer take the 64-step restoring
-  loop. The new isqrt test pins the floor contract and a hash of the earlier results.
+  repair replace the hardware double square root. The library no longer uses FIX_SQRT_SEED;
+  the macro stays for code that does. Every result is bit-identical to the seeded version
+  (frozen hashes unchanged; a differential sweep in test/isqrt_sweep.c). Inputs wider than
+  104 bits no longer take the 64-step restoring loop. The new isqrt test pins the floor
+  contract and a hash of the earlier results.
 
 ## v1.6.0 — 2026-11-27
 

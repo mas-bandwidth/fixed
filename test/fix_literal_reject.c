@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Más Bandwidth LLC
 // SPDX-License-Identifier: MIT
 //
-// FIX( x ) must not compile unless x is a compile-time constant, in range, and not a long double. Each FIX_REJECT_* case below is
+// With FIX_REQUIRE_CONSTANT, FIX( x ) must not compile unless x is a compile-time constant, in range, and not a long
+// double; without it the variables and the long double must compile. Each FIX_REJECT_* case below is
 // built by CTest as its own target, and the test passes only when that build fails with the
 // compiler's constant-expression error (CMakeLists.txt, "FIX refuses a non-constant"). With no
 // case defined, this file is the control: the same shapes with constants, built with the

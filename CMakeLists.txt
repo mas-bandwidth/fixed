@@ -63,6 +63,8 @@ endif()
 
 add_library(fixed STATIC src/fixed_math.c src/fixed_vec.c)
 target_include_directories(fixed PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+# For the library's own code only: a program that links it chooses for itself (fixed.h, FIX).
+target_compile_definitions(fixed PRIVATE FIX_REQUIRE_CONSTANT)
 
 # THE SAME LIBRARY, FORCED ONTO THE EMULATED 128-BIT PATH.
 #
@@ -84,7 +86,7 @@ check_c_source_compiles("int main(void){ __int128 x = 1; return (int)x; }" FIX_C
 if (FIX_COMPILER_HAS_INT128)
     add_library(fixed_emulated STATIC src/fixed_math.c src/fixed_vec.c)
     target_include_directories(fixed_emulated PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-    target_compile_definitions(fixed_emulated PUBLIC FIX_FORCE_EMULATED_INT128)
+    target_compile_definitions(fixed_emulated PUBLIC FIX_FORCE_EMULATED_INT128 PRIVATE FIX_REQUIRE_CONSTANT)
 endif()
 
 # The library itself calls nothing in libm. Several tests use it as an accuracy oracle,
@@ -149,19 +151,27 @@ target_compile_definitions(fixed_isqrt_negative_control PRIVATE FIXED_NEGATIVE_C
 add_test(NAME isqrt_negative_control COMMAND fixed_isqrt_negative_control)
 set_tests_properties(isqrt_negative_control PROPERTIES WILL_FAIL TRUE)
 
-# FIX( x ) FOLDS EVERY CONSTANT THE SAME WAY ON EVERY COMPILER WITH FLT_EVAL_METHOD == 0 (fixed.h
-# refuses the others): the pinned table of test/fix_literal_table.h, as a C static initializer and
+# FIX( x ) FOLDS EVERY CONSTANT THE SAME WAY ON EVERY COMPILER WITH FLT_EVAL_METHOD == 0, plain and
+# with FIX_REQUIRE_CONSTANT (fixed.h then refuses the others): the pinned table of test/fix_literal_table.h, as a C static initializer and
 # as C++ static_asserts.
 add_executable(fixed_fix_literal_test test/fix_literal_test.c)
 target_link_libraries(fixed_fix_literal_test PRIVATE fixed)
 add_test(NAME fix_literal COMMAND fixed_fix_literal_test)
+add_executable(fixed_fix_literal_required_test test/fix_literal_test.c)
+target_link_libraries(fixed_fix_literal_required_test PRIVATE fixed)
+target_compile_definitions(fixed_fix_literal_required_test PRIVATE FIX_REQUIRE_CONSTANT)
+add_test(NAME fix_literal_required COMMAND fixed_fix_literal_required_test)
 if (FIX_CXX_TESTS AND CMAKE_CXX_COMPILER)
     add_executable(fixed_fix_literal_cpp_test test/fix_literal_test.cpp)
     target_link_libraries(fixed_fix_literal_cpp_test PRIVATE fixed)
     add_test(NAME fix_literal_cpp COMMAND fixed_fix_literal_cpp_test)
+    add_executable(fixed_fix_literal_required_cpp_test test/fix_literal_test.cpp)
+    target_link_libraries(fixed_fix_literal_required_cpp_test PRIVATE fixed)
+    target_compile_definitions(fixed_fix_literal_required_cpp_test PRIVATE FIX_REQUIRE_CONSTANT)
+    add_test(NAME fix_literal_required_cpp COMMAND fixed_fix_literal_required_cpp_test)
 endif()
 
-# FIX REFUSES A NON-CONSTANT. Each case of test/fix_literal_reject.c is an object library left
+# FIX REFUSES A NON-CONSTANT WHEN FIX_REQUIRE_CONSTANT IS DEFINED. Each case of test/fix_literal_reject.c is an object library left
 # out of the default build; its test builds it and passes only when the build fails with the
 # compiler's constant-expression error, matched below, so an unrelated breakage does not pass.
 # The file with no case defined is the control and is part of the default build.
@@ -170,6 +180,7 @@ endif()
 #   C++:                       the template argument is not a constant expression (C2975 on MSVC),
 #                              or fixConstantArg_'s static_assert on long double
 # The range cases (1e30, -2^47, infinity, NaN) and long double are refused as well.
+# Without the define the variables and the long double are part of the default build: they compile.
 set(FIX_REJECT_REGEX_C "needs a compile-time constant|expression in static assertion is not constant|is out of range|not long double|C2057|C2118")
 set(FIX_REJECT_REGEX_CXX "not a constant expression|not usable in a constant expression|fixConstantOutOfRange_|not long double|C2975|C2131|C2057")
 set(FIX_REJECT_LANGUAGES C)
@@ -199,12 +210,19 @@ foreach(language ${FIX_REJECT_LANGUAGES})
     string(TOLOWER ${language} suffix)
     add_library(fixed_fix_reject_control_${suffix} OBJECT ${reject_source})
     target_include_directories(fixed_fix_reject_control_${suffix} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_compile_definitions(fixed_fix_reject_control_${suffix} PRIVATE FIX_REQUIRE_CONSTANT)
+    foreach(case GLOBAL PARAMETER LOCAL CONST LONG_DOUBLE)
+        string(TOLOWER ${case} name)
+        add_library(fixed_fix_accept_${name}_${suffix} OBJECT ${reject_source})
+        target_include_directories(fixed_fix_accept_${name}_${suffix} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+        target_compile_definitions(fixed_fix_accept_${name}_${suffix} PRIVATE FIX_REJECT_${case})
+    endforeach()
     foreach(case ${reject_cases})
         string(TOLOWER ${case} name)
         set(target fixed_fix_reject_${name}_${suffix})
         add_library(${target} OBJECT EXCLUDE_FROM_ALL ${reject_source})
         target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-        target_compile_definitions(${target} PRIVATE FIX_REJECT_${case})
+        target_compile_definitions(${target} PRIVATE FIX_REJECT_${case} FIX_REQUIRE_CONSTANT)
         add_test(NAME fix_reject_${name}_${suffix}
             COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target ${target} --config $<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,Debug>)
         set_tests_properties(fix_reject_${name}_${suffix} PROPERTIES
@@ -213,12 +231,13 @@ foreach(language ${FIX_REJECT_LANGUAGES})
     endforeach()
 endforeach()
 
-# fixed.h refuses FLT_EVAL_METHOD != 0, where FIX's double rounding (and its pins) would differ.
+# With FIX_REQUIRE_CONSTANT fixed.h refuses FLT_EVAL_METHOD != 0, where FIX's double rounding (and its pins) would differ.
 # clang can set it per build with -ffp-eval-method; this control builds the reject file's control
 # case that way and requires fixed.h's #error.
 if (CMAKE_C_COMPILER_ID MATCHES "Clang" AND NOT MSVC)
     add_library(fixed_fix_reject_eval_method_c OBJECT EXCLUDE_FROM_ALL test/fix_literal_reject.c)
     target_include_directories(fixed_fix_reject_eval_method_c PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    target_compile_definitions(fixed_fix_reject_eval_method_c PRIVATE FIX_REQUIRE_CONSTANT)
     target_compile_options(fixed_fix_reject_eval_method_c PRIVATE -ffp-eval-method=extended)
     add_test(NAME fix_reject_eval_method_c
         COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target fixed_fix_reject_eval_method_c --config $<IF:$<BOOL:$<CONFIG>>,$<CONFIG>,Debug>)

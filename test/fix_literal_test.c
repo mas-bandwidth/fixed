@@ -5,6 +5,8 @@
 // test/fix_literal_test.cpp is the same table built as C++. Each CI arm builds both, so the
 // table is shown to be folded identically by gcc, clang, clang-cl, plain MSVC and Emscripten.
 //
+// Built twice, plain and with FIX_REQUIRE_CONSTANT: the same values.
+//
 // The table is a file-scope static initializer on purpose: that is where FIX must work in C,
 // and it means the compiler, not this program, did every conversion.
 
@@ -43,6 +45,23 @@ int main( void )
 	if ( local[0] != 163840 || local[1] != -16384 || local[2] != 21845 )
 	{
 		printf( "FAIL block-scope FIX\n" );
+		fails++;
+	}
+
+#if !defined( FIX_REQUIRE_CONSTANT )
+	// plain FIX takes a value the compiler does not know, and rounds it the same way
+	const volatile double values[4] = { 2.5, -0.25, 1.0 / 3.0, -1.0 / 3.0 };
+	if ( FIX( values[0] ) != 163840 || FIX( values[1] ) != -16384 || FIX( values[2] ) != 21845 || FIX( values[3] ) != -21845 )
+	{
+		printf( "FAIL run-time FIX\n" );
+		fails++;
+	}
+#endif
+
+	// kept for code outside this library
+	if ( (int)FIX_SQRT_SEED( 16.0 ) != 4 )
+	{
+		printf( "FAIL FIX_SQRT_SEED\n" );
 		fails++;
 	}
 

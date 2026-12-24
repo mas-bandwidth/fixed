@@ -1,22 +1,30 @@
 # nova-tools changelog
 
-## Unreleased
+## v1.7.0 — 2026-12-24
 
-- FIX_REQUIRE_CONSTANT: define it for your build and FIX( x ) compiles only for a compile-time
-  constant, in C and C++, so no floating point reaches a running program through it. Without it
-  FIX is what it was in v1.6.0. The values are the same in both.
-- fixed_turn.h: angles as turns, sine and cosine in Q2.62, and exact integer square roots.
+Code that builds with v1.6.0 builds with this, and every result is the same to the bit.
+
+Faster:
+
 - WebAssembly: fixMul, the dot products, the quaternion products and fixNormalizeComponent30
   stay in 64 bits when their operands are small enough, as unit quaternions and most lengths
-  are. WebAssembly has no 128-bit multiply or divide, so each was a library call. Every result
-  is bit-identical (the new narrow_path test); other targets compile the same code as before.
-- fixISqrt128High, under fixSqrt and every vector and quaternion length, is integer only: a
-  leading-zero normalization, a chord-table seed, one integer Newton step and a single exact
-  repair replace the hardware double square root. The library no longer uses FIX_SQRT_SEED;
-  the macro stays for code that does. Every result is bit-identical to the seeded version
-  (frozen hashes unchanged; a differential sweep in test/isqrt_sweep.c). Inputs wider than
-  104 bits no longer take the 64-step restoring loop. The new isqrt test pins the floor
-  contract and a hash of the earlier results.
+  are. WebAssembly has no 128-bit multiply or divide, so each was a library call. In node a
+  dot product takes a third of the time it did, a quaternion product an eighth.
+- The square root under fixSqrt and every vector and quaternion length is integer only. It no
+  longer starts from the hardware's double square root, and inputs wider than 104 bits no
+  longer take a loop of 64 steps. A sweep in test/isqrt_sweep.c compares it with the old one.
+
+New:
+
+- fixed_turn.h: angles as turns, sine and cosine in Q2.62, and exact integer square roots.
+- FIX_REQUIRE_CONSTANT: define it for your build and FIX( x ) compiles only for a compile-time
+  constant, in C and C++, so no floating point reaches a running program through it. Without
+  it FIX is what it was.
+
+Also:
+
+- The library no longer uses FIX_SQRT_SEED. The macro stays for code that does.
+- Three rows in the benchmark: dot, quaternion_multiply and normalize_component30.
 
 ## v1.6.0 — 2026-11-27
 
